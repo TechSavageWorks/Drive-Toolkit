@@ -2,8 +2,7 @@
 
 package main
 
-// Drive Toolkit's releases stand beside the main application's in the same
-// repository, under tags of their own, and are never "latest" (rule 440).
+// Drive Toolkit's releases stand in its own repository, under tags v<version>.
 const (
 	applicationID        = "Drive-Toolkit"
 	stableExecutableName = "Drive-Toolkit.exe"
@@ -11,6 +10,7 @@ const (
 	binaryIdentityPrefix = "SICM_BINARY_ID|Drive-Toolkit|"
 	updateProductName    = "Drive Toolkit"
 	updateDataFolder     = "Drive Toolkit"
-	releaseTagPrefix     = "drive-toolkit-v"
-	updateTagsURL        = "https://api.github.com/repos/TechSavageWorks/Server-Inventory-Configuration-Manager/git/matching-refs/tags/drive-toolkit-v"
+	repositoryName       = "Drive-Toolkit"
+	releaseTagPrefix     = "v"
+	updateTagsURL        = "https://api.github.com/repos/TechSavageWorks/Drive-Toolkit/git/matching-refs/tags/v"
 )

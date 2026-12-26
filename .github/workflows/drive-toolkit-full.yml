@@ -14,33 +14,36 @@ concurrency:
   cancel-in-progress: true
 jobs:
   buttons:
-    # The batch from release/next to main holds only what was tested there.
-    if: github.event_name != 'pull_request' || github.head_ref != 'release/next'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: actions/setup-go@v5
         with:
           go-version: '1.20.14'
+          cache-dependency-path: shared/go.sum
       - name: Press every button on every page
         run: scripts/test_drive_toolkit_buttons.sh
   features:
-    if: github.event_name != 'pull_request' || github.head_ref != 'release/next'
     # Creates and erases virtual disks, so it needs a throwaway machine.
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: actions/setup-go@v5
         with:
           go-version: '1.20.14'
+          cache-dependency-path: shared/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Build the checks
         run: |
-          npm ci --prefix .\scripts\icon-tools --no-audit --no-fund
+          npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
           python .\scripts\build_drive_toolkit.py --tests
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
       - name: Get the published program
@@ -51,7 +54,7 @@ jobs:
         run: .\scripts\Test-DriveToolkitPlain.ps1
       - name: Every page and plan
         if: ${{ !cancelled() }}
-        run: go test -tags drivetoolkit ./src/app -run TestMove
+        run: go test -C build/tree -tags drivetoolkit ./src/app -run TestMove
       - name: Space, clean-up, Explorer and activity on this machine
         if: ${{ !cancelled() }}
         shell: powershell
@@ -68,7 +71,6 @@ jobs:
         shell: powershell
         run: .\scripts\Test-DriveToolkitTools.ps1
   move:
-    if: github.event_name != 'pull_request' || github.head_ref != 'release/next'
     uses: ./.github/workflows/drive-toolkit-vm.yml
     with:
       published: true

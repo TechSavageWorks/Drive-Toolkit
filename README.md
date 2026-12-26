@@ -1,18 +1,18 @@
-<p align="center"><img src="images/drive-toolkit/logo.png" width="112" alt="Drive Toolkit icon"></p>
+<p align="center"><img src="docs/images/logo.png" width="112" alt="Drive Toolkit icon"></p>
 
 <h1 align="center">Drive Toolkit</h1>
 
 <p align="center"><b>Move Windows to a new drive, change partitions, and see how healthy and how full your drives are.</b></p>
 
 <p align="center">
-<a href="https://github.com/TechSavageWorks/Server-Inventory-Configuration-Manager/releases?q=drive-toolkit&expanded=true"><img src="https://img.shields.io/badge/releases-Drive%20Toolkit-2563eb" alt="Drive Toolkit releases"></a>
+<a href="https://github.com/TechSavageWorks/Drive-Toolkit/releases/latest"><img src="https://img.shields.io/github/v/release/TechSavageWorks/Drive-Toolkit" alt="Latest release"></a>
 <img src="https://img.shields.io/badge/platform-Windows%20x64-2563eb" alt="Windows x64">
 <img src="https://img.shields.io/badge/code--signed-yes-15803d" alt="Code-signed">
 </p>
 
 <p align="center"><a href="#download">Download</a> · <a href="#getting-started">Get started</a> · <a href="#features">Features</a> · <a href="#screenshots">Screenshots</a> · <a href="#updates-and-settings">Updates</a> · <a href="#development">Development</a></p>
 
-<p align="center"><img src="images/drive-toolkit/hero.png" width="900" alt="Drive Toolkit showing the drive Windows runs from and the new drive to move it to"></p>
+<p align="center"><img src="docs/images/hero.png" width="900" alt="Drive Toolkit showing the drive Windows runs from and the new drive to move it to"></p>
 
 ## Features
 
@@ -99,39 +99,39 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 
 These are drawn by the app's own window on Windows, with example drives.
 
-<details><summary><b>Review before anything is erased</b></summary><br><img src="images/drive-toolkit/review.png" width="900" alt="The review page with the drive now and after, and the size of C:"></details>
+<details><summary><b>Review before anything is erased</b></summary><br><img src="docs/images/review.png" width="900" alt="The review page with the drive now and after, and the size of C:"></details>
 
-<details><summary><b>Partitions</b></summary><br><img src="images/drive-toolkit/partitions.png" width="900" alt="Every drive drawn with its partitions, and the tools for the picked one at the bottom"></details>
+<details><summary><b>Partitions</b></summary><br><img src="docs/images/partitions.png" width="900" alt="Every drive drawn with its partitions, and the tools for the picked one at the bottom"></details>
 
-<details><summary><b>A new partition</b></summary><br><img src="images/drive-toolkit/new-partition.png" width="900" alt="The drive now and after, with the size, letter, name and format of the new partition"></details>
+<details><summary><b>A new partition</b></summary><br><img src="docs/images/new-partition.png" width="900" alt="The drive now and after, with the size, letter, name and format of the new partition"></details>
 
-<details><summary><b>Drive health</b></summary><br><img src="images/drive-toolkit/health.png" width="900" alt="Each drive with its condition, life used, temperature and errors"></details>
+<details><summary><b>Drive health</b></summary><br><img src="docs/images/health.png" width="900" alt="Each drive with its condition, life used, temperature and errors"></details>
 
-<details><summary><b>What uses the space</b></summary><br><img src="images/drive-toolkit/space.png" width="900" alt="A map of the largest folders on C:, each with its name and size"></details>
+<details><summary><b>What uses the space</b></summary><br><img src="docs/images/space.png" width="900" alt="A map of the largest folders on C:, each with its name and size"></details>
 
-<details><summary><b>A map with as many files as fit</b></summary><br><img src="images/drive-toolkit/space-every-file.png" width="900" alt="The same map with the folders and files inside each main folder, one color for each"></details>
+<details><summary><b>A map with as many files as fit</b></summary><br><img src="docs/images/space-every-file.png" width="900" alt="The same map with the folders and files inside each main folder, one color for each"></details>
 
-<details><summary><b>Folders with a map beside them</b></summary><br><img src="images/drive-toolkit/space-folders.png" width="900" alt="The folders of C: with their share and size, and a map of the picked folder beside them"></details>
+<details><summary><b>Folders with a map beside them</b></summary><br><img src="docs/images/space-folders.png" width="900" alt="The folders of C: with their share and size, and a map of the picked folder beside them"></details>
 
-<details><summary><b>Clean up</b></summary><br><img src="images/drive-toolkit/clean.png" width="900" alt="What Windows can remove, with the size of each and two of them ticked"></details>
+<details><summary><b>Clean up</b></summary><br><img src="docs/images/clean.png" width="900" alt="What Windows can remove, with the size of each and two of them ticked"></details>
 
-<details><summary><b>Move a folder and leave a link</b></summary><br><img src="images/drive-toolkit/move-with-link.png" width="900" alt="The folder of a game with its new place on another drive, and Leave a link chosen for the old place"></details>
+<details><summary><b>Move a folder and leave a link</b></summary><br><img src="docs/images/move-with-link.png" width="900" alt="The folder of a game with its new place on another drive, and Leave a link chosen for the old place"></details>
 
-<details><summary><b>Links in a folder</b></summary><br><img src="images/drive-toolkit/links.png" width="900" alt="Each link and shortcut in a folder with its kind, where it points and whether it works"></details>
+<details><summary><b>Links in a folder</b></summary><br><img src="docs/images/links.png" width="900" alt="Each link and shortcut in a folder with its kind, where it points and whether it works"></details>
 
-<details><summary><b>Sort into folders</b></summary><br><img src="images/drive-toolkit/organize.png" width="900" alt="The loose files of a folder with the folder each would go into, and a tick for each"></details>
+<details><summary><b>Sort into folders</b></summary><br><img src="docs/images/organize.png" width="900" alt="The loose files of a folder with the folder each would go into, and a tick for each"></details>
 
-<details><summary><b>Rename files and folders</b></summary><br><img src="images/drive-toolkit/rename.png" width="900" alt="Three changes on the left, and each name now and after with a tick on the right"></details>
+<details><summary><b>Rename files and folders</b></summary><br><img src="docs/images/rename.png" width="900" alt="Three changes on the left, and each name now and after with a tick on the right"></details>
 
-<details><summary><b>What uses the drives right now</b></summary><br><img src="images/drive-toolkit/activity.png" width="900" alt="Each drive with how busy it is, and the programs using them with their share of the work and the reason"></details>
+<details><summary><b>What uses the drives right now</b></summary><br><img src="docs/images/activity.png" width="900" alt="Each drive with how busy it is, and the programs using them with their share of the work and the reason"></details>
 
-<details><summary><b>Copying, in the dark look</b></summary><br><img src="images/drive-toolkit/copy-dark.png" width="900" alt="The copy with its progress and steps in the dark look"></details>
+<details><summary><b>Copying, in the dark look</b></summary><br><img src="docs/images/copy-dark.png" width="900" alt="The copy with its progress and steps in the dark look"></details>
 
-<details><summary><b>Settings and updates</b></summary><br><img src="images/drive-toolkit/settings.png" width="900" alt="Settings with the look and the update page"></details>
+<details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look and the update page"></details>
 
 ## Download
 
-**⬇️ [Get Drive Toolkit](https://github.com/TechSavageWorks/Server-Inventory-Configuration-Manager/releases?q=drive-toolkit&expanded=true)**. Take the newest release named Drive Toolkit. The page's "latest" release is the Server Inventory and Migration Manager, another program.
+**⬇️ [Get the latest release](https://github.com/TechSavageWorks/Drive-Toolkit/releases/latest)** · [All releases](https://github.com/TechSavageWorks/Drive-Toolkit/releases) · [Releases before 0.8.17](https://github.com/TechSavageWorks/Server-Inventory-Configuration-Manager/releases?q=drive-toolkit&expanded=true)
 
 | File | What it is |
 | --- | --- |
@@ -201,12 +201,13 @@ Drive Toolkit checks GitHub when it opens, every 5 minutes while it is open, and
 
 ## Development
 
-Read [AGENTS.md](../AGENTS.md) and rules [440](agents/rules/431-440.md#rule-440), [442 to 450](agents/rules/441-450.md#rule-442) and [452 to 456](agents/rules/451-460.md#rule-452) first.
+Read [AGENTS.md](AGENTS.md), [the handoff](DEVELOPMENT_HANDOFF.md) and [the rules](docs/agents/README.md) first.
 
 ```powershell
-npm ci --prefix .\scripts\icon-tools
+git submodule update --init
+npm ci --prefix .\shared\scripts\icon-tools
 python .\scripts\build_drive_toolkit.py --tests
-go test -tags drivetoolkit ./src/app -run TestMove
+go test -C build/tree -tags drivetoolkit ./src/app -run TestMove
 ```
 
 `scripts/Test-DriveToolkit.ps1` and `scripts/Test-DriveToolkitTools.ps1` create and erase virtual disks, so run them on a throwaway machine only.
