@@ -255,3 +255,16 @@ func lkKeep(old *mvFacts, f *mvFacts) {
 		}
 	}
 }
+
+// lkPhysical says whether a computer's maker, model and firmware name no
+// virtual machine. When Windows does not know them, it may be one.
+func lkPhysical(hardware string) bool {
+	hardware = strings.ToLower(hardware)
+	for _, name := range []string{"virtual", "vmware", "qemu", "kvm", "xen", "innotek", "scale computing", "nutanix", "ahv", "seabios",
+		"ovmf", "edk ii", "bochs", "bhyve", "parallels", "openstack", "ovirt", "rhev", "red hat", "proxmox", "google", "amazon ec2"} {
+		if strings.Contains(hardware, name) {
+			return false
+		}
+	}
+	return hardware != ""
+}

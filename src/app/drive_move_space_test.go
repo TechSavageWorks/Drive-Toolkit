@@ -1148,6 +1148,70 @@ func TestMoveWindowSpaceOptions(t *testing.T) {
 			t.Fatal(b)
 		}
 	}
+	// The free space becomes a strip with a click on it, and gives its room to
+	// what is used; another click brings it back. The choice stays.
+	for _, detail := range []int{spDetailSimple, spDetailAll} {
+		h.opt = spOptions{Detail: detail, Free: true}
+		free := func() (w ui.Widget, f *spFree) {
+			mvWalk(m.s, func(v ui.Widget) {
+				switch t := v.(type) {
+				case *spTree:
+					w, f = v, &t.free
+				case *spDeep:
+					w, f = v, &t.free
+				}
+			})
+			if f == nil {
+				t.Fatal("no map")
+			}
+			return w, f
+		}
+		click := func() {
+			w, f := free()
+			at := ui.Point{X: f.r.X + f.r.W/2, Y: f.r.Y + 60}
+			w.(interface {
+				Event(*ui.Ctx, *ui.Event) bool
+			}).Event(m.s.Ctx(), &ui.Event{Kind: ui.MouseMove, Pos: at})
+			if !strings.Contains(w.Base().Tooltip, "Free space: "+spSize(f.bytes)) {
+				t.Fatal(w.Base().Tooltip)
+			}
+			w.(interface {
+				Event(*ui.Ctx, *ui.Event) bool
+			}).Event(m.s.Ctx(), &ui.Event{Kind: ui.MouseUp, Pos: at, Button: ui.ButtonLeft, Clicks: 1})
+			m.u.Layout()
+		}
+		// Most of the drive is free, as after a move to a larger one.
+		var vol *spVolume
+		for i := range h.volumes {
+			if h.volumes[i].Letter == h.letter {
+				vol = &h.volumes[i]
+			}
+		}
+		was := vol.Free
+		vol.Free = 3 * x.nodes[x.root].Bytes
+		m.s.render()
+		m.u.Layout()
+		w, f := free()
+		if all := w.Base().Bounds.W; f.r.W < 0.74*all || f.r.W > 0.76*all || !f.folds {
+			t.Fatal("not its true share:", f.r.W, all)
+		}
+		m.shot(fmt.Sprint("10-free-", detail))
+		click()
+		if _, f = free(); f.r.W > 100 || !f.folds || !h.opt.Small {
+			t.Fatal("not a strip:", f.r.W)
+		}
+		var saved spOptions
+		m.s.shell.Prefs.get(mvPrefSpace, &saved)
+		if !saved.Small {
+			t.Fatal("the choice is not kept")
+		}
+		m.shot(fmt.Sprint("10-free-small-", detail))
+		click()
+		if _, f = free(); f.r.W < 300 || h.opt.Small {
+			t.Fatal("it did not come back:", f.r.W)
+		}
+		vol.Free = was
+	}
 	h.opt = spOptions{Detail: spDetailAll}
 	h.view = spViewFolders
 	m.s.openLevels(3)
@@ -1191,6 +1255,26 @@ func TestMoveWindowSpaceOptions(t *testing.T) {
 	}
 	h.lists[spViewFolders].Order()
 	m.shot("10-folders-picked")
+	h.opt = spOptions{Columns: []string{"share", "size", "long", "files", "dirs", "when"}}
+	delete(h.lists, spViewFolders)
+	m.s.render()
+	m.u.Layout()
+	m.shot("10-folders-columns")
+	// No number or date is ever cut, however narrow the list is.
+	list := h.lists[spViewFolders]
+	for i, r := range list.ColumnRects() {
+		w := r.W
+		if c := list.Columns[i]; c.Text != nil && c.Key != "name" {
+			for _, k := range list.Order() {
+				if need := m.s.Ctx().Measure(m.s.Ctx().Theme.SansFont(12.5, c.Weight), c.Text(k)).W; need > w-16 {
+					t.Fatalf("%q does not fit into %s: %v of %v", c.Text(k), c.Title, need, w-16)
+				}
+			}
+		}
+	}
+	h.opt = spOptions{}
+	delete(h.lists, spViewFolders)
+	m.s.render()
 
 	m.s.spaceOptions()
 	m.u.Layout()

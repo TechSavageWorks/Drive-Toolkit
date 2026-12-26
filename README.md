@@ -57,7 +57,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **Create, delete, format, shrink, rename, change the drive letter and check for errors.** Each change shows the drive as it is and as it will be first.
 - **Set up or erase a whole drive,** such as a new one or one from a Mac or another computer.
 - **Protected:** what Windows and the computer need to start cannot be deleted, formatted or moved.
-- **Extend** into free space, with Windows Recovery moved out of the way when it stands behind C:.
+- **Extend** into free space, with Windows Recovery moved out of the way when it stands behind C:. Type how much to add, or press a button from +10 GB to +1 TB.
 - **Move a partition** without copying it elsewhere first. Windows cannot use that partition until the move is finished.
 
 ### Health and space
@@ -67,7 +67,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **One look, seven views:** a map of the largest folders, rings, a folder tree, the largest files with a search, file types, age, and what grew. They all show the folder you opened and the file you picked. Press **Scan C:** to look through a drive. The result stays while the app is open; **Refresh** scans it again. **Scan a folder…** does the same for one folder.
 - **Fast:** on NTFS drives Drive Toolkit reads the drive's own list of files. Other drives are read folder by folder, which takes longer.
 - **Explained:** click the page file, WinSxS and other large things of Windows to see what they are for and whether they can go.
-- **Your choice of view:** press the button beside **Scan a folder…** for a more detailed map (**All that fits** draws single files, as many as there is room for; the palest blocks are everything too small to draw), the free space in it, the map beside or below the folder list, the columns of that list, and the unit of sizes.
+- **Your choice of view:** press the button beside **Scan a folder…** for a more detailed map (**All that fits** draws single files, as many as there is room for; the palest blocks are everything too small to draw), the free space in it (click that block to make it a narrow strip, and again to bring it back), the map beside or below the folder list, the columns of that list, and the unit of sizes.
 - **Counts files once:** Windows gives many of its files several names. Programs that count every name show more than is really in use; click **Other programs may show more** to see how much. A folder that shares files with another one shows both sizes when you click it. **Count a file at each of its names** in the page's options makes all sizes comparable with such a program.
 - **The Space page only looks.** It deletes nothing and does not download files that are kept online.
 - **Clean up** uses Windows' own Disk Cleanup. Nothing is ticked in advance, and each entry says what cannot be undone.

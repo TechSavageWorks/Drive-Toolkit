@@ -237,8 +237,8 @@ func (h *acScreen) row(key string) *acRow {
 
 func (h *acScreen) onDrives(r *acRow) string {
 	var out []string
-	for _, n := range r.Drives {
-		for i := range h.view.Drives {
+	for i := range h.view.Drives { // in the order of the cards
+		for _, n := range r.Drives {
 			if d := &h.view.Drives[i]; d.Number == n {
 				out = append(out, d.title())
 			}

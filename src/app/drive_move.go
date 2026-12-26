@@ -99,6 +99,7 @@ type mvFacts struct {
 	Block     string   `json:"block,omitempty"`
 	OldID     string   `json:"-"` // after a move: the unique ID of the drive Windows came from
 	Hold      string   `json:"-"` // GUID of a partition whose own move is not finished
+	Physical  bool     `json:"-"` // known to be no virtual machine
 }
 
 type mvNewPart struct {

@@ -30,6 +30,7 @@ const (
 type spOptions struct {
 	Detail  int      `json:"detail,omitempty"`
 	Free    bool     `json:"free,omitempty"`   // the map shows a drive's free space too
+	Small   bool     `json:"small,omitempty"`  // as a narrow strip, so that what is used gets the room
 	Beside  int      `json:"beside,omitempty"` // where the map stands in the view of folders
 	Unit    string   `json:"unit,omitempty"`
 	Every   bool     `json:"every,omitempty"` // a file with several names counts at each
@@ -108,6 +109,9 @@ func (s *mvScreen) spaceOptions() {
 		}
 	}
 	free := ui.NewCheckbox("Show the free space of a drive too", o.Free, func(on bool) { o.Free = on; changed() })
+	small := ui.NewCheckbox("Keep the free space small, so that what is used gets the room", o.Small, func(on bool) { o.Small = on; changed() })
+	small.Disabled = !o.Free
+	free.OnChange = func(on bool) { o.Free, small.Disabled = on, !on; changed() }
 	every := ui.NewCheckbox("Count a file at each of its names, as some other programs do", o.Every, func(on bool) { o.Every = on; changed() })
 	every.Tooltip = "Folders then show more than they really take. Use it to compare sizes with such a program."
 	left, right := ui.VBox(6), ui.VBox(6)
@@ -135,7 +139,7 @@ func (s *mvScreen) spaceOptions() {
 	left.Grow, right.Grow = 1, 1
 	done := ui.PrimaryButton("Done", nil)
 	d := ui.NewDialog("What the Space page shows", ui.VBox(9,
-		head("Map"), pick([]string{"Simple", "More blocks", "All that fits"}, o.Detail, func(i int) { o.Detail = i }), free,
+		head("Map"), pick([]string{"Simple", "More blocks", "All that fits"}, o.Detail, func(i int) { o.Detail = i }), free, small,
 		head("Map in the Folders view"), pick([]string{"On the right", "Below", "Hidden"}, o.Beside, func(i int) { o.Beside = i }),
 		head("Columns in the Folders view"), ui.HBox(12, left, right),
 		head("Sizes"), pick([]string{"Fitting unit", "GB", "MB", "KB"}, unit, func(i int) { o.Unit = units[i] }), every), done)
@@ -155,28 +159,78 @@ func (s *mvScreen) freeRoom(root int32) int64 {
 	return s.volume().Free
 }
 
-// spFreePart splits the map's area between what is used and what is free.
-func spFreePart(r ui.Rect, used, free int64) (rest, spare ui.Rect) {
-	if free <= 0 || used <= 0 {
-		return r, ui.Rect{}
-	}
-	w := math.Round(r.W * float64(free) / float64(free+used))
-	return ui.Rect{X: r.X, Y: r.Y, W: math.Max(1, r.W-w-6), H: r.H}, ui.Rect{X: r.Right() - w, Y: r.Y, W: w, H: r.H}
+// spFree is the block of a drive's free space beside a map. It has its true
+// share of the area, or it is a strip that still says how much is free.
+type spFree struct {
+	r     ui.Rect
+	bytes int64
+	small bool
+	folds bool // a click changes its size
 }
 
-func spPaintFree(x *ui.Ctx, c ui.Canvas, r ui.Rect, free int64) {
-	if r.W < 3 || free <= 0 {
+const spFreeHover = -2 // the pointer is over the free space
+
+// split gives the free space its part of r and returns the rest.
+func (f *spFree) split(x *ui.Ctx, r ui.Rect, used int64) ui.Rect {
+	f.r, f.folds = ui.Rect{}, false
+	if f.bytes <= 0 || used <= 0 {
+		return r
+	}
+	w := math.Round(r.W * float64(f.bytes) / float64(f.bytes+used))
+	strip := math.Ceil(math.Max(x.Measure(x.Theme.SansFont(12.5, ui.WeightNormal), spSize(f.bytes)).W, x.Measure(x.Theme.SansFont(13, ui.WeightSemibold), "Free").W+16)) + 20
+	if f.folds = w > strip; f.folds && f.small {
+		w = strip
+	}
+	f.r = ui.Rect{X: r.Right() - w, Y: r.Y, W: w, H: r.H}
+	return ui.Rect{X: r.X, Y: r.Y, W: math.Max(1, r.W-w-6), H: r.H}
+}
+
+func (f *spFree) over(p ui.Point) bool { return f.folds && f.r.Contains(p) }
+
+func (f *spFree) tip() string {
+	if f.small {
+		return "Free space: " + spSize(f.bytes) + ". Click to show it at its true size."
+	}
+	return "Free space: " + spSize(f.bytes) + ". Click to make it small, so that what is used gets the room."
+}
+
+func (f *spFree) paint(x *ui.Ctx, c ui.Canvas, hover bool) {
+	r := f.r
+	if r.W < 3 {
 		return
 	}
 	th := &x.Theme
-	c.StrokeRoundRect(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, math.Min(8, r.W/2-1), 1, th.LineStrong)
-	f, small := th.SansFont(13, ui.WeightSemibold), th.SansFont(12.5, ui.WeightNormal)
-	if c.MeasureText(f, "Free").W+18 <= r.W {
-		c.Text(f, th.Ink2, r.X+9, r.Y+8, "Free")
-		if c.MeasureText(small, spSize(free)).W+16 <= r.W {
-			c.Text(small, th.Ink2, r.X+9, r.Y+25, spSize(free))
+	line := th.LineStrong
+	if hover {
+		line = th.Ink2
+	}
+	c.StrokeRoundRect(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, math.Min(8, r.W/2-1), 1, line)
+	name, small := th.SansFont(13, ui.WeightSemibold), th.SansFont(12.5, ui.WeightNormal)
+	if c.MeasureText(name, "Free").W+18 <= r.W {
+		c.Text(name, th.Ink2, r.X+9, r.Y+8, "Free")
+		if c.MeasureText(small, spSize(f.bytes)).W+16 <= r.W {
+			c.Text(small, th.Ink2, r.X+9, r.Y+25, spSize(f.bytes))
 		}
 	}
+	if f.folds {
+		// An arrow to the side that its edge moves to.
+		at, d := ui.Point{X: r.Right() - 14, Y: r.Y + 13}, 4.0
+		if f.small {
+			d = -4
+		}
+		c.StrokePath([][]ui.Point{{{X: at.X - d/2, Y: at.Y - 4}, {X: at.X + d/2, Y: at.Y}, {X: at.X - d/2, Y: at.Y + 4}}}, 1.5, th.Ink2)
+	}
+}
+
+// foldFree makes the block of free space small, or shows it at its true size.
+// The choice stays for every drive.
+func (s *mvScreen) foldFree() {
+	o := &s.space.opt
+	o.Small = !o.Small
+	if err := s.shell.Prefs.set(mvPrefSpace, o); err != nil {
+		s.shell.toast.Notice("The choice could not be saved: "+err.Error(), true)
+	}
+	s.render()
 }
 
 // mapOf draws a folder with the detail that was chosen. side is the map in
@@ -185,9 +239,9 @@ func (s *mvScreen) mapOf(root int32, side bool) ui.Widget {
 	h := &s.space
 	if h.opt.Detail == spDetailAll {
 		// Down to single files, as small as can still be pointed at.
-		return &spDeep{s: s, x: h.x, root: root, side: side, free: s.freeRoom(root), hover: -1}
+		return &spDeep{s: s, x: h.x, root: root, side: side, free: spFree{bytes: s.freeRoom(root), small: h.opt.Small}, hover: -1}
 	}
-	t := &spTree{s: s, x: h.x, root: root, side: side, free: s.freeRoom(root), hover: -1, blocks: spMapBlocks, inside: spMapInside}
+	t := &spTree{s: s, x: h.x, root: root, side: side, free: spFree{bytes: s.freeRoom(root), small: h.opt.Small}, hover: -1, blocks: spMapBlocks, inside: spMapInside}
 	if h.opt.Detail == spDetailMore {
 		t.blocks, t.inside, t.cuts = 3*spMapBlocks, 3*spMapInside, true
 	}
@@ -262,6 +316,9 @@ func (s *mvScreen) foldersView() ui.Widget {
 		return list
 	}
 	list.Grow, list.Shrink = 12, true
+	if len(list.Columns) > 4 {
+		list.Grow = 16 // so that the names keep their room
+	}
 	pic := s.mapOf(s.sideRoot(), true)
 	pic.Base().Grow, pic.Base().Shrink = 9, true
 	box := ui.HBox(12, list, pic)

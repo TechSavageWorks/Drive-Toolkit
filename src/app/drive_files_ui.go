@@ -674,7 +674,8 @@ func (s *mvScreen) filesList() ui.Widget {
 	first := &ui.ListColumn{Key: "from", Title: "Now", Width: 360, Text: func(k string) string { return flShort(p.Steps[at(k)].From, p.Root) }}
 	cols := []*ui.ListColumn{first}
 	size := &ui.ListColumn{Key: "size", Title: "Size", Width: 80, Right: true, Text: func(k string) string { return spSize(p.Steps[at(k)].Bytes) },
-		Less: func(a, b string) bool { return p.Steps[at(a)].Bytes < p.Steps[at(b)].Bytes }}
+		Least: spSizeRoom(ui.WeightNormal, 0),
+		Less:  func(a, b string) bool { return p.Steps[at(a)].Bytes < p.Steps[at(b)].Bytes }}
 	switch {
 	case h.why:
 		first.Text = func(k string) string { return flShort(p.Skips[at(k)].Path, p.Root) }

@@ -271,7 +271,7 @@ func (m *mvWindows) look(again, health bool, show func(mvFacts)) (mvFacts, error
 	if err != nil {
 		return mvFacts{}, err
 	}
-	f := mvFacts{Computer: os.Getenv("COMPUTERNAME"), Letter: strings.ToUpper(vmNonEmpty(os.Getenv("SystemDrive"), "C:")[:1]), UEFI: replFirmware() == "uefi", RecDisk: -1, Disks: disks}
+	f := mvFacts{Computer: os.Getenv("COMPUTERNAME"), Letter: strings.ToUpper(vmNonEmpty(os.Getenv("SystemDrive"), "C:")[:1]), UEFI: replFirmware() == "uefi", RecDisk: -1, Disks: disks, Physical: lkPhysical(bhThisHardware())}
 	if permIsNativeVHDBoot() {
 		f.Block = "This Windows runs from a virtual disk file, which this version cannot move."
 	}

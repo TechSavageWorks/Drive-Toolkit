@@ -45,8 +45,7 @@ type spTree struct {
 	boxes []spBox
 	hover int
 	side  bool // beside the list of folders
-	free  int64
-	spare ui.Rect // the free space
+	free  spFree
 
 	blocks, inside int  // the most of each
 	cuts           bool // more blocks, and some long names are cut
@@ -59,7 +58,7 @@ func (t *spTree) Layout(c *ui.Ctx, r ui.Rect) {
 		return
 	}
 	t.Bounds, t.boxes = r, []spBox{}
-	r, t.spare = spFreePart(r, t.x.nodes[t.root].Bytes, t.free)
+	r = t.free.split(c, r, t.x.nodes[t.root].Bytes)
 	// The gap is taken from every block, so the outer edge gets it back.
 	area := ui.Rect{X: r.X, Y: r.Y, W: r.W + spMapGap, H: r.H + spMapGap}
 	for _, b := range t.share(c, t.root, t.x.nodes[t.root].Bytes, area, t.blocks, spMapGap, 34) {
@@ -227,6 +226,9 @@ func (t *spTree) at(p ui.Point) int {
 			return i
 		}
 	}
+	if t.free.over(p) {
+		return spFreeHover
+	}
 	return -1
 }
 
@@ -246,6 +248,9 @@ func (t *spTree) Event(x *ui.Ctx, e *ui.Event) bool {
 	case ui.MouseMove:
 		if n := t.at(e.Pos); n != t.hover {
 			t.hover, t.Tooltip, t.Cursor = n, "", ui.CursorArrow
+			if n == spFreeHover {
+				t.Tooltip, t.Cursor = t.free.tip(), ui.CursorHand
+			}
 			if n >= 0 {
 				t.Tooltip, t.Cursor = t.tip(&t.boxes[n]), ui.CursorHand
 			}
@@ -257,7 +262,11 @@ func (t *spTree) Event(x *ui.Ctx, e *ui.Event) bool {
 	case ui.MouseDown:
 		return true
 	case ui.MouseUp:
-		if n := t.at(e.Pos); n >= 0 {
+		n := t.at(e.Pos)
+		if n == spFreeHover && e.Button == ui.ButtonLeft && e.Clicks < 2 {
+			t.s.foldFree()
+		}
+		if n >= 0 {
 			if b := t.boxes[n]; b.id >= 0 {
 				t.s.clickedMap(t.side, b.id, e)
 			} else if t.side {
@@ -291,7 +300,7 @@ func (s *mvScreen) dive(id int32) {
 func (t *spTree) Paint(x *ui.Ctx, c ui.Canvas) {
 	th := &x.Theme
 	sel := t.s.space.sel
-	spPaintFree(x, c, t.spare, t.free)
+	t.free.paint(x, c, t.hover == spFreeHover)
 	block, tile, small := th.SansFont(13, ui.WeightSemibold), th.SansFont(12.5, ui.WeightSemibold), th.SansFont(12.5, ui.WeightNormal)
 	for i := range t.boxes {
 		b := &t.boxes[i]

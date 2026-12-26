@@ -33,8 +33,7 @@ type spDeep struct {
 	x     *spIndex
 	root  int32
 	side  bool // beside the list of folders
-	free  int64
-	spare ui.Rect // the free space
+	free  spFree
 	boxes []spDeepBox
 	hover int
 	least float64 // square pixels, below which entries are drawn together
@@ -53,7 +52,7 @@ func (t *spDeep) Layout(c *ui.Ctx, r ui.Rect) {
 		return
 	}
 	t.Bounds, t.boxes = r, []spDeepBox{}
-	r, t.spare = spFreePart(r, t.x.nodes[t.root].Bytes, t.free)
+	r = t.free.split(c, r, t.x.nodes[t.root].Bytes)
 	for t.least = spMapLeast; ; t.least *= 1.5 {
 		t.boxes = t.boxes[:0]
 		t.fill(c, t.root, r, 0, 0)
@@ -166,6 +165,9 @@ func (t *spDeep) at(p ui.Point) int {
 			return i
 		}
 	}
+	if t.free.over(p) {
+		return spFreeHover
+	}
 	return -1
 }
 
@@ -174,6 +176,9 @@ func (t *spDeep) Event(x *ui.Ctx, e *ui.Event) bool {
 	case ui.MouseMove:
 		if n := t.at(e.Pos); n != t.hover {
 			t.hover, t.Tooltip, t.Cursor = n, "", ui.CursorArrow
+			if n == spFreeHover {
+				t.Tooltip, t.Cursor = t.free.tip(), ui.CursorHand
+			}
 			if n >= 0 {
 				t.Cursor = ui.CursorHand
 				if b := t.boxes[n]; b.id >= 0 {
@@ -191,7 +196,11 @@ func (t *spDeep) Event(x *ui.Ctx, e *ui.Event) bool {
 	case ui.MouseDown:
 		return true
 	case ui.MouseUp:
-		if n := t.at(e.Pos); n >= 0 {
+		n := t.at(e.Pos)
+		if n == spFreeHover && e.Button == ui.ButtonLeft && e.Clicks < 2 {
+			t.s.foldFree()
+		}
+		if n >= 0 {
 			id := t.boxes[n].id
 			if id < 0 {
 				id = t.boxes[n].in
@@ -221,7 +230,7 @@ func (t *spDeep) Paint(x *ui.Ctx, c ui.Canvas) {
 	c.PushClip(t.Bounds)
 	defer c.PopClip()
 	sel, rest := t.s.space.sel, t.s.space.rest
-	spPaintFree(x, c, t.spare, t.free)
+	t.free.paint(x, c, t.hover == spFreeHover)
 	first, name, small := th.SansFont(13, ui.WeightSemibold), th.SansFont(12.5, ui.WeightSemibold), th.SansFont(12.5, ui.WeightNormal)
 	for i := range t.boxes {
 		b := &t.boxes[i]

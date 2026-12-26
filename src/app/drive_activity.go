@@ -113,6 +113,15 @@ type acDrive struct {
 	Gone    bool
 }
 
+// place is where a drive stands among the others: by its first letter, and
+// without one behind them.
+func (d *acDrive) place() string {
+	if len(d.Letters) == 0 {
+		return "~"
+	}
+	return d.Letters[0]
+}
+
 type acTrack struct {
 	mu      sync.Mutex
 	files   []string
@@ -550,6 +559,11 @@ func (t *acTrack) view(ask acAsk) acView {
 			}
 		}
 	}
+	for i := range v.Drives {
+		v.Drives[i].Letters = append([]string(nil), v.Drives[i].Letters...)
+		sort.Strings(v.Drives[i].Letters)
+	}
+	sort.SliceStable(v.Drives, func(a, b int) bool { return v.Drives[a].place() < v.Drives[b].place() })
 	v.Rows, v.Total = t.rows(ask)
 	return v
 }

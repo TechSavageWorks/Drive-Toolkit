@@ -197,7 +197,7 @@ func (s *mvScreen) openPart(do int) {
 	h.c = ptChange{Do: do, Disk: d, Part: p, Letter: p.Letter, Label: p.Label, FS: p.FS}
 	switch do {
 	case ptExtend:
-		screens.OpenGrowWindow(s.Ctx(), s.grow, s.Post, s.Relay, screens.GrowOpts{Target: "_local", Letter: p.Letter,
+		screens.OpenGrowWindow(s.Ctx(), s.grow, s.Post, s.Relay, screens.GrowOpts{Target: "_local", Letter: p.Letter, Physical: s.facts.Physical,
 			Context: "Choose the new size of " + p.Letter + ":. Review the plan before anything changes.", OnDone: func(screens.GrowActivity) { s.read() }})
 		return
 	case ptMove:

@@ -492,16 +492,41 @@ func (s *mvScreen) list(view int, rows func() []string, cols ...*ui.ListColumn) 
 	return l
 }
 
+// spRoom is what a column needs so that its cells are never cut, whatever the
+// window's size: the widest of the texts that can be in it.
+func spRoom(weight int, texts func() []string) func(x *ui.Ctx) float64 {
+	return func(x *ui.Ctx) float64 {
+		w := 0.0
+		for _, t := range texts() {
+			w = math.Max(w, x.Measure(x.Theme.SansFont(13, weight), t).W)
+		}
+		return w + 2
+	}
+}
+
+// spSizeRoom is that for sizes up to most, in the unit chosen now.
+func spSizeRoom(weight int, most int64) func(x *ui.Ctx) float64 {
+	return spRoom(weight, func() []string {
+		return []string{spSize(most), spSize(1023 * growMiB), spSize(1023*growGiB + growGiB*9/10)}
+	})
+}
+
+func spNumberRoom(most int64) func(x *ui.Ctx) float64 {
+	return spRoom(ui.WeightNormal, func() []string { return []string{hpNumber(most)} })
+}
+
 // sizeColumns are the ones that every list of files and folders ends with.
 func (s *mvScreen) sizeColumns(of func(id int32) int64) []*ui.ListColumn {
 	node := func(key string) *spNode { return &s.space.x.nodes[spID(key)] }
+	top := s.space.x.nodes[s.space.x.root]
 	return []*ui.ListColumn{
 		{Key: "share", Title: "Share", Width: 110, Paint: func(x *ui.Ctx, c ui.Canvas, key string, r ui.Rect) {
 			part := float64(node(key).Bytes) / math.Max(1, float64(of(spID(key))))
 			spShare(x, c, r, part, x.Theme.Primary)
 		}, Less: func(a, b string) bool { return node(a).Bytes < node(b).Bytes }},
 		{Key: "size", Title: "Size", Width: 76, Right: true, Weight: ui.WeightSemibold, Text: func(key string) string { return spSize(node(key).Bytes) },
-			Less: func(a, b string) bool { return node(a).Bytes < node(b).Bytes }},
+			Least: spSizeRoom(ui.WeightSemibold, top.Bytes),
+			Less:  func(a, b string) bool { return node(a).Bytes < node(b).Bytes }},
 	}
 }
 
@@ -517,6 +542,10 @@ func spShare(x *ui.Ctx, c ui.Canvas, r ui.Rect, part float64, color ui.Color) {
 func (s *mvScreen) whenColumn() *ui.ListColumn {
 	x := s.space.x
 	return &ui.ListColumn{Key: "when", Title: "Changed", Width: 150, Text: func(key string) string { return spWhen(x.nodes[spID(key)].When) },
+		Least: spRoom(ui.WeightNormal, func() []string {
+			day := time.Date(2028, 12, 28, 10, 48, 0, 0, time.Local)
+			return []string{uiWhen(day), uiWhen(day.Add(12 * time.Hour))}
+		}),
 		Less: func(a, b string) bool { return x.nodes[spID(a)].When < x.nodes[spID(b)].When }}
 }
 
@@ -615,6 +644,7 @@ func (s *mvScreen) folderList() *ui.List {
 		}
 	}
 	name := &ui.ListColumn{Key: "name", Title: "Name", Width: 380, Less: keep,
+		Least: func(*ui.Ctx) float64 { return 170 },
 		Paint: func(c *ui.Ctx, v ui.Canvas, key string, r ui.Rect) {
 			id := spID(key)
 			in := float64(depth(id)) * 16
@@ -639,9 +669,12 @@ func (s *mvScreen) folderList() *ui.List {
 			return true
 		}}
 	all := append(s.sizeColumns(func(id int32) int64 { return x.nodes[x.nodes[id].Up].Bytes }),
-		&ui.ListColumn{Key: "long", Title: "File size", Width: 84, Right: true, Text: func(key string) string { return spSize(x.sizes[spID(key)]) }},
-		&ui.ListColumn{Key: "files", Title: "Files", Width: 80, Right: true, Text: func(key string) string { return hpNumber(int64(x.nodes[spID(key)].Files)) }},
-		&ui.ListColumn{Key: "dirs", Title: "Folders", Width: 80, Right: true, Text: func(key string) string { return hpNumber(int64(x.nodes[spID(key)].Dirs)) }}, s.whenColumn())
+		&ui.ListColumn{Key: "long", Title: "File size", Width: 84, Right: true, Text: func(key string) string { return spSize(x.sizes[spID(key)]) },
+			Least: spSizeRoom(ui.WeightNormal, x.sizes[x.root])},
+		&ui.ListColumn{Key: "files", Title: "Files", Width: 80, Right: true, Text: func(key string) string { return hpNumber(int64(x.nodes[spID(key)].Files)) },
+			Least: spNumberRoom(int64(x.nodes[x.root].Files))},
+		&ui.ListColumn{Key: "dirs", Title: "Folders", Width: 80, Right: true, Text: func(key string) string { return hpNumber(int64(x.nodes[spID(key)].Dirs)) },
+			Least: spNumberRoom(int64(x.nodes[x.root].Dirs))}, s.whenColumn())
 	cols := []*ui.ListColumn{name}
 	for _, c := range all {
 		if h.opt.shows(c.Key) {
@@ -750,7 +783,8 @@ func (s *mvScreen) fileList() *ui.List {
 			spName(c, v, x, spID(key), r, spMark(c, &x.nodes[spID(key)]))
 		}, Less: func(a, b string) bool { return x.before(spID(a), spID(b)) }},
 		{Key: "size", Title: "Size", Width: 76, Right: true, Weight: ui.WeightSemibold, Text: func(key string) string { return spSize(x.nodes[spID(key)].Bytes) },
-			Less: func(a, b string) bool { return x.nodes[spID(a)].Bytes < x.nodes[spID(b)].Bytes }},
+			Least: spSizeRoom(ui.WeightSemibold, x.nodes[x.root].Bytes),
+			Less:  func(a, b string) bool { return x.nodes[spID(a)].Bytes < x.nodes[spID(b)].Bytes }},
 		s.whenColumn(),
 		{Key: "folder", Title: "Folder", Width: 300, Text: func(key string) string { return x.path(x.nodes[spID(key)].Up) }},
 	}
@@ -1149,9 +1183,11 @@ func (s *mvScreen) typeList() *ui.List {
 			spShare(x, c, r, float64(e.Bytes)/math.Max(1, float64(h.x.nodes[h.at].Bytes)), spHue(&x.Theme, int(e.Kind)))
 		}, Less: func(a, b string) bool { return row(a).Bytes < row(b).Bytes }},
 		&ui.ListColumn{Key: "size", Title: "Size", Width: 76, Right: true, Weight: ui.WeightSemibold, Text: func(key string) string { return spSize(row(key).Bytes) },
-			Less: func(a, b string) bool { return row(a).Bytes < row(b).Bytes }},
+			Least: spSizeRoom(ui.WeightSemibold, h.x.nodes[h.x.root].Bytes),
+			Less:  func(a, b string) bool { return row(a).Bytes < row(b).Bytes }},
 		&ui.ListColumn{Key: "files", Title: "Files", Width: 80, Right: true, Text: func(key string) string { return hpNumber(row(key).Files) },
-			Less: func(a, b string) bool { return row(a).Files < row(b).Files }})
+			Least: spNumberRoom(int64(h.x.nodes[h.x.root].Files)),
+			Less:  func(a, b string) bool { return row(a).Files < row(b).Files }})
 	l.Selected, l.OnSelect, l.OnContext = "", nil, nil // its rows are types, not files
 	l.OnOpen = func(key string) {
 		if e := row(key); e.Name != "" {
@@ -1243,9 +1279,13 @@ func (s *mvScreen) changePage(fill func(ui.Widget) ui.Widget) []ui.Widget {
 			c.FillRect(ui.Rect{X: mid - 0.5, Y: r.Y, W: 1, H: r.H}, x.Theme.LineStrong)
 		}, Less: func(a, b string) bool { return row(a).by() < row(b).by() }},
 		&ui.ListColumn{Key: "size", Title: "Change", Width: 84, Right: true, Weight: ui.WeightSemibold, Text: func(key string) string { return spMore(row(key).by()) },
+			Least: spRoom(ui.WeightSemibold, func() []string {
+				return []string{spMore(h.x.nodes[h.x.root].Bytes), spMore(-1023 * growMiB), spMore(1023*growGiB + growGiB*9/10)}
+			}),
 			Less: func(a, b string) bool { return spAbs(row(a).by()) < spAbs(row(b).by()) }},
 		&ui.ListColumn{Key: "now", Title: "Now", Width: 76, Right: true, Text: func(key string) string { return spSize(row(key).Now) },
-			Less: func(a, b string) bool { return row(a).Now < row(b).Now }})
+			Least: spSizeRoom(ui.WeightNormal, h.x.nodes[h.x.root].Bytes),
+			Less:  func(a, b string) bool { return row(a).Now < row(b).Now }})
 	l.Selected = ""
 	for i, c := range list {
 		if c.ID >= 0 && c.ID == h.sel {

@@ -5,10 +5,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	ui "serverinventory/src/app/nativeui"
+	"serverinventory/src/app/nativeui/screens"
 )
 
 // qkDrive is the volume of ntExample with a start that says where its table is.
@@ -291,5 +295,100 @@ func TestMoveRecoveryToolsFit(t *testing.T) {
 	d.Parts[0].Bytes = 1085276160
 	if got := mvRecoverySize(d); got != 1035*growMiB {
 		t.Fatalf("%d", got)
+	}
+}
+
+// qkGrow also names this computer, as the real answer does.
+type qkGrow struct{ evUpdates }
+
+func (a qkGrow) Post(ctx context.Context, path string, body, out any) error {
+	answer := map[string]any{}
+	if err := a.evUpdates.Post(ctx, path, body, &answer); err != nil {
+		return err
+	}
+	answer["targets"] = []map[string]string{{"id": "_local", "name": "PC (this computer)"}}
+	delete(answer, "activity")
+	raw, err := json.Marshal(answer)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// A computer that is no virtual machine is not asked for the host of its
+// virtual disk (James, 2026-12-26: "what is connect to scale").
+func TestMoveExtendOnAPhysicalComputer(t *testing.T) {
+	for hardware, want := range map[string]bool{
+		"ASUS | System Product Name | American Megatrends Inc. | 1803": true,
+		"Dell Inc. | PowerEdge R740 | Dell Inc. | 2.19.1":              true,
+		"Microsoft Corporation | Surface Laptop 5 | Microsoft | 10.1":  true,
+		"Microsoft Corporation | Virtual Machine | Microsoft | v4.1":   false,
+		"VMware, Inc. | VMware7,1 | VMware, Inc. | VMW71":              false,
+		"QEMU | Standard PC | SeaBIOS | 1.16":                          false,
+		"Scale Computing | HyperCore | EDK II | 0.0.0":                 false,
+		"": false,
+	} {
+		if got := lkPhysical(hardware); got != want {
+			t.Errorf("%q: %t", hardware, got)
+		}
+	}
+	for _, physical := range []bool{true, false} {
+		f := hpExampleFacts()
+		f.Physical = physical
+		m := mvUI(t, &mvFakeEngine{facts: f})
+		m.until("the drives", func() bool { return m.s.facts != nil })
+		w := screens.OpenGrowWindow(m.s.Ctx(), qkGrow{evUpdates{&evEngine{}}}, m.s.Post, m.s.Relay, screens.GrowOpts{Target: "_local", Letter: "C", Physical: m.s.facts.Physical})
+		if w == nil {
+			t.Fatal("no window")
+		}
+		over := func() string {
+			var out []string
+			for _, o := range m.u.Overlays() {
+				mvWalk(o.Widget, func(w ui.Widget) {
+					switch v := w.(type) {
+					case *ui.Label:
+						out = append(out, v.Text)
+					case *ui.Button:
+						out = append(out, "["+v.Text+"]")
+					case *ui.TextField:
+						out = append(out, "<"+v.Value+">")
+					}
+				})
+			}
+			return strings.Join(out, "\n")
+		}
+		m.until("the drive to extend", func() bool { return strings.Contains(over(), "[+1 TB]") && strings.Contains(over(), "PC · C:") })
+		for _, text := range []string{"Connect to Scale", "Virtual disk"} {
+			if strings.Contains(over(), text) == physical {
+				t.Errorf("physical %t: %q in\n%s", physical, text, over())
+			}
+		}
+		for _, o := range m.u.Overlays() {
+			mvWalk(o.Widget, func(w ui.Widget) {
+				if b, ok := w.(*ui.Button); ok && b.Text == "+100 GiB" {
+					b.OnClick()
+				}
+			})
+		}
+		if text := over(); !strings.Contains(text, "<100>") || !strings.Contains(text, "<500>") || !strings.Contains(text, "300 GiB stays free after C:") {
+			t.Errorf("the size: %s", text)
+		}
+		if physical {
+			m.shot("17-extend-physical")
+		}
+	}
+}
+
+func TestMoveActivityIsInTheOrderOfTheLetters(t *testing.T) {
+	track := &acTrack{}
+	for i, l := range [][]string{{"E"}, {"D"}, nil, {"G", "C"}} {
+		track.drives = append(track.drives, &acDrive{Number: i, Letters: l})
+	}
+	var got []string
+	for _, d := range track.view(acAsk{Disk: -1}).Drives {
+		got = append(got, d.title())
+	}
+	if text := strings.Join(got, " | "); text != "C: G: | D: | E: | Drive 2" {
+		t.Fatal(text)
 	}
 }
