@@ -13,6 +13,9 @@ $before = $env:LOCALAPPDATA
 $env:LOCALAPPDATA = Join-Path $work 'Local'
 $data = Join-Path $env:LOCALAPPDATA 'Drive Toolkit'
 $null = New-Item -ItemType Directory $env:LOCALAPPDATA
+# Settings from before the update have to be there after it.
+$null = New-Item -ItemType Directory "$data\Settings"
+[IO.File]::WriteAllText("$data\Settings\window.json", '{"theme": "dark", "fromBefore": 1}')
 $target = Join-Path $work 'Drive-Toolkit.exe'
 Copy-Item -LiteralPath $Old $target
 $oldHash = (Get-FileHash $target).Hash.ToLowerInvariant()
@@ -135,6 +138,7 @@ try {
     $null = Wait-For 'the window to close' 30 { -not (Get-Process -Id $id -ErrorAction SilentlyContinue) }
     $settings = Get-Content -Raw "$data\Settings\window.json" | ConvertFrom-Json
     if (-not $settings.placement) { throw 'The window did not save its place' }
+    if ($settings.theme -ne 'dark' -or $settings.fromBefore -ne 1) { throw 'The settings from before the update are gone' }
     Write-Host "Updated $OldVersion to $NewVersion."
 } finally {
     $env:LOCALAPPDATA = $before

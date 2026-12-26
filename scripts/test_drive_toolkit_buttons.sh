@@ -6,6 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DRIVE_TOOLKIT_FULL=1
 out=$(mktemp -d)
+python3 scripts/assemble.py
+cd build/tree
 go test -c -tags drivetoolkit -o "$out/buttons.test" ./src/app
 cd src/app
 sed -n 's/^\t\t"\([a-z ]*\)": *{engine(.*/\1/p' drive_move_every_test.go | tr ' ' _ >"$out/starts"

@@ -25,9 +25,9 @@ func (f mvWeb) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func mvManifest(version string) string {
-	const repo = "https://github.com/TechSavageWorks/Server-Inventory-Configuration-Manager/releases/"
-	return fmt.Sprintf(`{"schema_version":1,"app_id":"Drive-Toolkit","version":"%s","release_url":"%stag/drive-toolkit-v%s","notes":["One"],
-"asset":{"name":"Drive-Toolkit.exe","url":"%sdownload/drive-toolkit-v%s/Drive-Toolkit.exe","sha256":"%s","size":1000}}`, version, repo, version, repo, version, strings.Repeat("ab", 32))
+	const repo = "https://github.com/TechSavageWorks/Drive-Toolkit/releases/"
+	return fmt.Sprintf(`{"schema_version":1,"app_id":"Drive-Toolkit","version":"%s","release_url":"%stag/v%s","notes":["One"],
+"asset":{"name":"Drive-Toolkit.exe","url":"%sdownload/v%s/Drive-Toolkit.exe","sha256":"%s","size":1000}}`, version, repo, version, repo, version, strings.Repeat("ab", 32))
 }
 
 func TestMoveFindsItsOwnUpdate(t *testing.T) {
@@ -38,7 +38,7 @@ func TestMoveFindsItsOwnUpdate(t *testing.T) {
 			return http.StatusNotModified, ""
 		}
 		if r.URL.String() == updateTagsURL {
-			return 200, `[{"ref":"refs/tags/drive-toolkit-v0.9.0"},{"ref":"refs/tags/drive-toolkit-v0.10.1"},{"ref":"refs/tags/drive-toolkit-vnext"},{"ref":"refs/tags/v3.6.59"},{"ref":"refs/tags/drive-toolkit-v0.11.0-test.1"}]`
+			return 200, `[{"ref":"refs/tags/v0.9.0"},{"ref":"refs/tags/v0.10.1"},{"ref":"refs/tags/vnext"},{"ref":"refs/tags/drive-v3.6.59"},{"ref":"refs/tags/v0.11.0-test.1"}]`
 		}
 		return 200, mvManifest("0.10.1")
 	})}
@@ -46,7 +46,7 @@ func TestMoveFindsItsOwnUpdate(t *testing.T) {
 	if err != nil || m.Version != "0.10.1" || etag != `"v1"` {
 		t.Fatal(m, etag, err)
 	}
-	if len(asked) != 2 || !strings.HasSuffix(asked[1], "/releases/download/drive-toolkit-v0.10.1/update-manifest.json") {
+	if len(asked) != 2 || !strings.HasSuffix(asked[1], "/releases/download/v0.10.1/update-manifest.json") {
 		t.Fatal(asked)
 	}
 	// Nothing new: the saved answer is used and no release is asked for.
@@ -56,7 +56,7 @@ func TestMoveFindsItsOwnUpdate(t *testing.T) {
 }
 
 func TestMoveRefusesTheMainAppsRelease(t *testing.T) {
-	main := strings.NewReplacer("Drive-Toolkit", "Server-Inventory-Configuration-Manager", "drive-toolkit-v", "v").Replace(mvManifest("3.6.59"))
+	main := strings.NewReplacer("Drive-Toolkit", "Server-Inventory-Configuration-Manager").Replace(mvManifest("3.6.59"))
 	var m updateManifest
 	if err := json.Unmarshal([]byte(main), &m); err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestMoveRefusesTheMainAppsRelease(t *testing.T) {
 	if validateManifest(&m) == nil {
 		t.Fatal("the main application's release was accepted")
 	}
-	if tag, err := newestTag([]byte(`[{"ref":"refs/tags/v3.6.59"}]`), releaseTagPrefix); err == nil {
+	if tag, err := newestTag([]byte(`[{"ref":"refs/tags/drive-v3.6.59"}]`), releaseTagPrefix); err == nil {
 		t.Fatal("took the main application's tag", tag)
 	}
 }
