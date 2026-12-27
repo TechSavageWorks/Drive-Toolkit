@@ -18,7 +18,7 @@ The full rules are in [`docs/agents/`](docs/agents/README.md). They came from th
 
 - **Never test on a real drive of anyone's computer.** `scripts/Test-DriveToolkit*.ps1` create and erase virtual disks: throwaway machines only.
 - The old drive is only read during a move. The drive to erase is named, checked again and ticked. Every byte written is read back (rule 440).
-- Drives are read only after a button is pressed (rule 461). Files are changed only after a list was shown, with an undo (rule 450).
+- Drives are read only after a button is pressed (rule 461), except by the background check a person turned on (rule 1008). Files are changed only after a list was shown, with an undo (rule 450).
 - Never download, install or restart automatically. Keep the program's name, its `%LOCALAPPDATA%\Drive Toolkit` folder, `applicationID` and the `SICM_BINARY_ID|Drive-Toolkit|` mark: installed copies check them.
 - Everything shipped is signed ([code signing](docs/CODE_SIGNING.md)). No secrets, no customer data, and only example data in tests and screenshots.
 - One look for every window, light and dark; plain words; every page has a way back (rules 472, 473).

@@ -93,7 +93,8 @@ type mvEngine interface {
 	Recycle(path string) error
 	RecycleLater(path string) error
 
-	// SpeedStart begins the speed test or the read test (rules 1002 and 1003),
+	// SpeedStart begins the speed test, the read test or the full test
+	// (rules 1002, 1003 and 1006),
 	// SpeedStop ends it early. Earlier results are kept until SpeedForget.
 	SpeedStart(sdAsk) error
 	SpeedStop()
@@ -115,4 +116,14 @@ type mvEngine interface {
 	ImageClose(imImage) error
 	ImageShow(letter string) error
 	ImageCreate(imNew) (imImage, error)
+
+	// The health history (rule 1007). Nothing here asks a drive; Look adds to
+	// it. SetHealthWatch turns the check in the background (rule 1008) on,
+	// with the hours between two checks, or off with 0; HealthSeen says that a
+	// person saw its message.
+	HealthPast() []hhDrive
+	HealthForget(key string) error
+	HealthWatch() hhWatch
+	SetHealthWatch(hours int) error
+	HealthSeen() error
 }

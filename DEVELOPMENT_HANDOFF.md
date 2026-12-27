@@ -8,6 +8,13 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 - Version: `release/VERSION`. Shared code: the commit `shared` is fixed at.
 - Copies up to 0.8.15 look for updates at the old place and need one download by hand. See "The old place" in `AGENTS.md`.
 
+## Latest release
+
+**0.8.18**, 2026-12-27, tag `v0.8.18` on commit `4ac7def`. SHA-256 of `Drive-Toolkit.exe`: `4f1710dac037a26423fae4fc1bf0dbf3410bd6be1013562f7307b7c010844486`.
+
+- Passed: the Windows checks before the merge (run 52053844482), signing, and the update from an older signed copy to the published version (run 52057731369). The full test of the published version runs in that same run; look there for its result.
+- Restart Explorer was tested on Windows Server 2025 only: with a desktop started by Windows itself, and with one of fewer rights that belongs to another user, closed and started in separate steps. The whole path with the same user's desktop of fewer rights was not tested.
+
 ## Independent of the other program
 
 - Drive Toolkit is developed on its own and must not hold up Server Inventory and Migration Manager (owner, 2026-12-26). Nothing here runs in its workflows, and its releases wait for nothing here.
@@ -28,8 +35,8 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 | What | Where |
 | --- | --- |
 | Restart Explorer as administrator on Windows Server 2012, where 0.8.17 left no taskbar | 0.8.18 fixes it; tested on GitHub's Windows Server 2025 with a desktop of fewer rights, not yet on Server 2012 |
-| Screenshots of Unlock, the speed test and the Activity columns for the README | after 0.8.18, with every older picture that shows the old menu |
 | Take Drive Toolkit out of the old repository | a pull request there from `claude/project-thread-jqdojg`; it merges after the other program's 3.6.75 |
+| Full test on a real counterfeit drive, and the background check on real NVMe and SATA drives without administrator rights | rules 1006 and 1008 |
 | A rescue USB drive that restores the drive Windows runs from (approved 2026-12-26) | after image backup (rules 1013 to 1015), as a pull request of its own |
 | Ideas offered, not approved | a smaller target drive, startup repair, secure erase, BIOS to UEFI |
 
