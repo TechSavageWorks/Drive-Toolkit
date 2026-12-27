@@ -128,6 +128,12 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Drive health</b></summary><br><img src="docs/images/health.png" width="900" alt="Each drive with its condition, life used, temperature and errors"></details>
 
+<details><summary><b>All values of a drive</b></summary><br><img src="docs/images/health-values.png" width="900" alt="Every value a drive reports about itself, with what it means"></details>
+
+<details><summary><b>Speed test</b></summary><br><img src="docs/images/speed.png" width="900" alt="The speed of a drive for large files and small pieces, reading and writing, and whether that is normal for its kind"></details>
+
+<details><summary><b>Read test</b></summary><br><img src="docs/images/read-test.png" width="900" alt="The reading speed from the beginning to the end of a drive, with the place where it paused"></details>
+
 <details><summary><b>Full test of a drive</b></summary><br><img src="docs/images/full-test.png" width="900" alt="A drive that says it holds 119 GB but keeps only about 29 GB, with a map of the good and the overwritten parts"></details>
 
 <details><summary><b>Health history</b></summary><br><img src="docs/images/health-history.png" width="900" alt="A drive that is failing, with a graph of the bad places it replaced and a list of what got worse"></details>
@@ -150,7 +156,9 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Rename files and folders</b></summary><br><img src="docs/images/rename.png" width="900" alt="Three changes on the left, and each name now and after with a tick on the right"></details>
 
-<details><summary><b>What uses the drives right now</b></summary><br><img src="docs/images/activity.png" width="900" alt="Each drive with how busy it is, and the programs using them with their share of the work and the reason"></details>
+<details><summary><b>What uses the drives right now</b></summary><br><img src="docs/images/activity.png" width="900" alt="Each drive with how busy it is, and the programs using them with their share of the work, their folder and the reason"></details>
+
+<details><summary><b>Unlock a file that is in use</b></summary><br><img src="docs/images/unlock.png" width="900" alt="The programs that use a file, what each one is, and the button to ask one to close"></details>
 
 <details><summary><b>Copying, in the dark look</b></summary><br><img src="docs/images/copy-dark.png" width="900" alt="The copy with its progress and steps in the dark look"></details>
 
