@@ -200,6 +200,8 @@ These are drawn by the app's own window on Windows, with example drives.
 
 Drive Toolkit checks GitHub when it opens, every 5 minutes while it is open, and when you come back to it. It never downloads or installs by itself. An update must match the published SHA-256 and carry the same signature, the previous version is kept, and it comes back if the new one does not open. Turn the checks off under **Settings**.
 
+Versions up to 0.8.15 look in the old place and find nothing new. Download the [latest release](https://github.com/TechSavageWorks/Drive-Toolkit/releases/latest) once and replace the file; your settings stay.
+
 | What | Where |
 | --- | --- |
 | Look, window size and place, start as administrator | `%LOCALAPPDATA%\Drive Toolkit\Settings` |
