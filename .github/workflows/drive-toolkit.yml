@@ -41,7 +41,7 @@ jobs:
           tested=false disks=true
           # James wants a release before its long checks: [test after release] in the
           # message of the commit on main. The job full then tests what was published.
-          if [ "$GITHUB_EVENT_NAME" = push ] && git log -1 --format=%B | grep -qF '[test after release]'; then
+          if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ] && git log -1 --format=%B | grep -qF '[test after release]'; then
             echo 'The checks run after the release.'
             echo "tested=true" >>"$GITHUB_OUTPUT"; echo "disks=true" >>"$GITHUB_OUTPUT"; exit 0
           fi
