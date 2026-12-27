@@ -189,7 +189,10 @@ func (ulWindowsSystem) Who(pid uint32) (ulProgram, bool) {
 	case guarded || strings.EqualFold(acFileName(path), "msmpeng.exe"):
 		p.Kind = ulGuarded
 	case strings.EqualFold(path, windir+`\explorer.exe`):
-		p.Kind = ulExplorer
+		if p.Kind = ulExplorer; ulSessionOf(pid) != ulSessionOf(uint32(os.Getpid())) {
+			// Only from their own desktop could it be brought back.
+			p.Kind, p.Note = ulOwn, "It is the desktop of another person who is signed in. It can be freed from there."
+		}
 	case len(services) == 1:
 		p.Kind, p.Service = ulService, services[0][0]
 	case len(services) > 1:
@@ -381,6 +384,10 @@ var ulStopped = struct {
 }{by: map[string]uint32{}}
 
 func (s ulWindowsSystem) Stop(ctx context.Context, p ulProgram) error {
+	if p.Kind == ulExplorer {
+		_, err := ulNewDesktop(s, p)
+		return err
+	}
 	session, err := ulSession(p)
 	if err != nil {
 		return ulRights(err)
@@ -395,14 +402,7 @@ func (s ulWindowsSystem) Stop(ctx context.Context, p ulProgram) error {
 		}
 	}()
 	r, _, _ := ulShutdown.Call(uintptr(session), 0, 0)
-	if p.Kind == ulExplorer {
-		// The desktop comes back whatever happened to it.
-		again, _, _ := ulRestart.Call(uintptr(session), 0, 0)
-		ulFinish.Call(uintptr(session))
-		if r == 0 && again != 0 {
-			return errors.New("The desktop did not come back by itself. Press Ctrl+Shift+Esc, then Run new task, and type explorer")
-		}
-	} else if r == 0 {
+	if r == 0 {
 		ulStopped.Lock()
 		if old, ok := ulStopped.by[p.key()]; ok {
 			ulFinish.Call(uintptr(old))
@@ -428,6 +428,9 @@ func (s ulWindowsSystem) Stop(ctx context.Context, p ulProgram) error {
 }
 
 func (ulWindowsSystem) Start(p ulProgram) error {
+	if p.Kind == ulExplorer {
+		return ulStartDesktop()
+	}
 	ulStopped.Lock()
 	defer ulStopped.Unlock()
 	session, ok := ulStopped.by[p.key()]
