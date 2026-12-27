@@ -126,6 +126,14 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>A new partition</b></summary><br><img src="docs/images/new-partition.png" width="900" alt="The drive now and after, with the size, letter, name and format of the new partition"></details>
 
+<details><summary><b>A FAT32 partition of 128 GB</b></summary><br><img src="docs/images/fat32.png" width="900" alt="A new partition with FAT32 chosen, and a hint about the 4 GB limit and older devices"></details>
+
+<details><summary><b>Erase a drive for good</b></summary><br><img src="docs/images/erase-for-good.png" width="900" alt="The drive now and after, the three ways to erase it, and a tick before it starts"></details>
+
+<details><summary><b>Lost partitions</b></summary><br><img src="docs/images/lost-partitions.png" width="900" alt="Three deleted partitions that were found on a drive, with their format and size"></details>
+
+<details><summary><b>Files of a lost partition</b></summary><br><img src="docs/images/lost-files.png" width="900" alt="The files of a deleted partition with a tick for each, and the button Copy to"></details>
+
 <details><summary><b>Drive health</b></summary><br><img src="docs/images/health.png" width="900" alt="Each drive with its condition, life used, temperature and errors"></details>
 
 <details><summary><b>What uses the space</b></summary><br><img src="docs/images/space.png" width="900" alt="A map of the largest folders on C:, each with its name and size"></details>
