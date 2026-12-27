@@ -234,6 +234,9 @@ func rsFormat(d mvDisk, work string, log mvLog) (string, error) {
 // rsFolder makes a folder and those above it. os.MkdirAll can't on a path that
 // begins with the name of a volume: it tries to make the volume.
 func rsFolder(path string) error {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return nil // also the root of the volume, which can't be made
+	}
 	err := os.Mkdir(path, 0755)
 	if errors.Is(err, os.ErrNotExist) && len(filepath.Dir(path)) < len(path) {
 		if err = rsFolder(filepath.Dir(path)); err == nil {

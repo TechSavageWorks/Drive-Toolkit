@@ -117,15 +117,21 @@ func TestMoveRescueReads(t *testing.T) {
 	if !strings.HasPrefix(root, `\\?\Volume{`) {
 		t.Fatalf("no volume for %s: %+v", letter, low)
 	}
-	from, to := filepath.Join(t.TempDir(), "file.bin"), strings.TrimSuffix(root, `\`)+`\Rescue test\one\two\file.bin`
+	from := filepath.Join(t.TempDir(), "file.bin")
 	if err := os.WriteFile(from, []byte(strings.Repeat("example ", 300000)), 0600); err != nil {
 		t.Fatal(err)
 	}
 	none := func(string, int64) {}
-	if err := rsCopy(context.Background(), from, to, none); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{`\Rescue test\one\two\file.bin`, `\Rescue test\one\again.bin`, `\Rescue test.bin`} {
+		to := strings.TrimSuffix(root, `\`) + name
+		if err := rsCopy(context.Background(), from, to, none); err != nil {
+			t.Fatal(err)
+		}
+		if err := rsSame(context.Background(), from, to, none); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := rsSame(context.Background(), from, to, none); err != nil {
+	if err := os.Remove(letter + `:\Rescue test.bin`); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.RemoveAll(letter + `:\Rescue test`); err != nil {
