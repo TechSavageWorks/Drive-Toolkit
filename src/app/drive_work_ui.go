@@ -31,7 +31,9 @@ type mvStripe struct {
 	bar  *mvBar
 }
 
-func (s *mvScreen) partWork() bool { return s.shift.st.Running || s.part.st.Running }
+func (s *mvScreen) partWork() bool {
+	return s.shift.st.Running || s.part.st.Running || s.lost.st.Running
+}
 
 // work lists what runs now. One change at a time can run.
 func (s *mvScreen) work() []mvWork {
@@ -55,7 +57,14 @@ func (s *mvScreen) work() []mvWork {
 		out = append(out, w)
 	}
 	if st := s.part.st; st.Running {
-		out = append(out, mvWork{mvTabParts, ptNames[st.Do], "", -1})
+		w := mvWork{mvTabParts, ptNames[st.Do], "", -1}
+		if st.Wipe.Total > 0 && s.part.c.How == wpAll {
+			w = mvWorkOf(mvTabParts, "Erasing a drive for good", mvStatus{Rate: st.Wipe.Rate}, st.Wipe.Copied+st.Wipe.Checked, st.Wipe.Total)
+		}
+		out = append(out, w)
+	}
+	if st := s.lost.st; st.Running {
+		out = append(out, mvWork{mvTabParts, []string{"Finding lost partitions", "Reading a lost partition", "Copying lost files"}[st.Do], s.lost.line(), s.lost.part()})
 	}
 	if s.space.clean.Cleaning {
 		out = append(out, mvWork{mvTabSpace, "Cleaning up " + spPlace(s.space.letter), "", -1})
@@ -193,7 +202,7 @@ func (s *mvScreen) hold(b *ui.Button) {
 	}
 	what := "the work on the drives"
 	if w := s.work(); len(w) > 0 {
-		what = map[int]string{mvTabMove: "the copy of Windows", mvTabParts: "the change to a partition", mvTabSpace: "the clean-up", mvTabFiles: "the work on your files", mvTabHealth: "the test of a drive", mvTabBackup: "the work on a backup or disk image"}[w[0].tab]
+		what = map[int]string{mvTabMove: "the copy of Windows", mvTabParts: mvIf(s.lost.st.Running, "the search for lost partitions") + mvIf(!s.lost.st.Running, "the change to a partition"), mvTabSpace: "the clean-up", mvTabFiles: "the work on your files", mvTabHealth: "the test of a drive", mvTabBackup: "the work on a backup or disk image"}[w[0].tab]
 	}
 	b.Disabled, b.Tooltip = true, "Wait until "+what+" is finished"
 }

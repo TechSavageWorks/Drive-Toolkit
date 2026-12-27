@@ -110,7 +110,7 @@ func (m *mvWindows) SpeedStart(ask sdAsk) error {
 	if err := ask.check(); err != nil {
 		return err
 	}
-	if m.Status().Running || m.ShiftStatus().Running || m.PartStatus().Running || m.CleanStatus().Cleaning || m.FilesStatus().changing() {
+	if m.Status().Running || m.ShiftStatus().Running || m.PartStatus().Running || m.LostStatus().Running || m.CleanStatus().Cleaning || m.FilesStatus().changing() {
 		return errors.New("Wait until the other work on the drives is finished")
 	}
 	if (ask.NoWrite || ask.Through) && !isAdministrator() {

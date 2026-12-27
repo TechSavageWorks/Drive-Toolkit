@@ -60,7 +60,7 @@ func ptRefused(t *testing.T, m *mvWindows, f mvFacts, d mvDisk) {
 		if ptKeys[do] == "" {
 			continue
 		}
-		if st := m.change(c); st.Error == "" {
+		if st := m.change(context.Background(), c); st.Error == "" {
 			t.Fatalf("%s was done on disk %d: %+v", ptNames[do], d.Number, st)
 		}
 		switch do {

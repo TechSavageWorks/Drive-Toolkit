@@ -304,6 +304,8 @@ func runDriveToolkit() error {
 	eng.speedEnd()
 	eng.job.stop(true)
 	eng.shift.stop(true)
+	eng.wipe.stop(true)
+	eng.lost.stop(true)
 	bkNow.stop(true)
 	acOnly.stop()
 	a.growUI.stopAndWait()

@@ -53,6 +53,8 @@ type ptChange struct {
 	Letter string `json:"letter"` // "" for none
 	Label  string `json:"label"`
 	FS     string `json:"fs,omitempty"`
+	Table  string `json:"table,omitempty"` // of a drive set up or erased: GPT, or MBR for older devices
+	How    string `json:"-"`               // a whole drive is erased (rule 1017)
 }
 
 // ptLimits is how small Windows can make a partition.
@@ -68,6 +70,7 @@ type ptStatus struct {
 	Found   bool   // a check found errors
 	Error   string
 	Log     string
+	Wipe    mvStatus // how far an erase for good is
 }
 
 func (d mvDisk) empty() bool { return strings.EqualFold(d.Style, "RAW") && len(d.Parts) == 0 }
@@ -247,12 +250,11 @@ func ptAfter(c ptChange) mvDisk {
 	d := c.Disk
 	d.Parts = nil
 	fresh := mvPart{Kind: "data", Offset: c.Part.Offset, Bytes: c.Bytes, Letter: c.Letter, Label: c.Label, FS: c.FS}
-	if c.Do == ptErase {
-		d.Style = "GPT"
+	if c.Do == ptErase || c.Do == ptSetUp {
+		if d.Style = vmNonEmpty(c.Table, "GPT"); c.How != wpQuick {
+			d.Style = "RAW"
+		}
 		return d
-	}
-	if c.Do == ptSetUp {
-		d.Style = "GPT"
 	}
 	for _, p := range c.Disk.Parts {
 		if c.Do == ptCreate && fresh.Offset < p.Offset && fresh.Bytes > 0 {
@@ -326,8 +328,23 @@ func ptChecked(f mvFacts, c ptChange) error {
 			return errors.New("The partition cannot get this size")
 		}
 	}
-	if (c.Do == ptCreate || c.Do == ptFormat) && c.FS != ptNTFS && c.FS != ptExFAT {
-		return errors.New("Choose NTFS or exFAT")
+	if c.Table != "" && (c.Table != "GPT" && c.Table != "MBR" || c.Do != ptSetUp && c.Do != ptErase) {
+		return errors.New("Choose GPT or MBR")
+	}
+	if c.How != wpQuick && (c.Do != ptErase || c.How != wpAll && (c.How != wpOwn || d.Bus != "NVMe")) {
+		return errors.New("This drive cannot be erased this way")
+	}
+	if c.Do == ptCreate || c.Do == ptFormat {
+		size := c.Bytes
+		if c.Do == ptFormat {
+			size = part.Bytes
+		}
+		if c.FS != ptNTFS && c.FS != ptExFAT && c.FS != ptFAT32 {
+			return errors.New("Choose NTFS, exFAT or FAT32")
+		}
+		if c.FS == ptFAT32 && !ftFits(size, d.Sector) {
+			return errors.New(ftSize)
+		}
 	}
 	if c.Do == ptCreate || c.Do == ptLetter {
 		if c.Letter != "" && c.Letter != part.Letter {

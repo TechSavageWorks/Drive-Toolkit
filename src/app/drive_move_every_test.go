@@ -174,7 +174,30 @@ func (e *evEngine) SaveTable(name string, write func(io.Writer) error) (string, 
 	e.did("save " + name)
 	return e.mvFakeEngine.SaveTable(name, write)
 }
-func (e *evEngine) PauseShift()            { e.did("pause"); e.mvFakeEngine.PauseShift() }
+func (e *evEngine) PauseShift() { e.did("pause"); e.mvFakeEngine.PauseShift() }
+func (e *evEngine) LostLook(d mvDisk, thorough bool) error {
+	e.with(func() {
+		e.lost = lpStatus{Open: -1, Done: 1, Of: 1, Finds: lpExample(), Error: e.wrong(), Running: e.runs}
+	})
+	return e.did(fmt.Sprint("look for partitions ", d.Number, thorough))
+}
+func (e *evEngine) LostOpen(i int) error {
+	e.with(func() {
+		if e.lost.Do, e.lost.Error, e.lost.Running = lpDoOpen, e.wrong(), e.runs; !e.fail && !e.runs {
+			e.lost.Open, e.lost.Index = i, lpExampleFiles()
+		}
+	})
+	return e.did(fmt.Sprint("open partition ", i))
+}
+func (e *evEngine) LostCopy(ids []int32, folder string) error {
+	e.with(func() {
+		e.lost.Do, e.lost.Error, e.lost.Running = lpDoCopy, e.wrong(), e.runs
+		e.lost.Result = &lpResult{Folder: folder, Files: 3, Of: 4, Skips: []lpSkip{{"Photos\\broken.jpg", errLost.Error()}}}
+	})
+	return e.did(fmt.Sprint("copy lost files ", ids))
+}
+func (e *evEngine) LostStop()              { e.did("stop the search"); e.mvFakeEngine.LostStop() }
+func (e *evEngine) PartStop()              { e.did("stop erasing"); e.mvFakeEngine.PartStop() }
 func (e *evEngine) StopClean()             { e.did("stop cleaning"); e.mvFakeEngine.StopClean() }
 func (e *evEngine) FilesStop()             { e.did("stop files"); e.mvFakeEngine.FilesStop() }
 func (e *evEngine) Show(path string) error { return e.did("show " + path) }
@@ -311,7 +334,7 @@ func (w *evWindow) settle() {
 			quiet.Reset(8 * time.Millisecond)
 			continue
 		case <-quiet.C:
-			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched && !w.s.speed.hh.changing && !w.s.backup.watched && !w.s.backup.opening {
+			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.lost.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched && !w.s.speed.hh.changing && !w.s.backup.watched && !w.s.backup.opening {
 				w.u.Layout()
 				return
 			}
