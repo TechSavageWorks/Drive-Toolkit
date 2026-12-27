@@ -43,6 +43,7 @@ try {
         $other += $spare
     }
     $env:DRIVE_TOOLKIT_OTHER = $other -join ','
+    Invoke-Test 'TestMoveRescueReads'
     Invoke-Test 'TestMoveFullForReal'
     Invoke-Test 'TestMoveFilesForReal'
     Invoke-Test 'TestMoveFilesSpeedForReal'

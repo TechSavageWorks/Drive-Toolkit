@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,7 +63,16 @@ func TestMoveRescueMake(t *testing.T) {
 	if source, _ := f.source(); rsBlock(f, *source) == "" {
 		t.Fatal("Windows' own drive could become a rescue drive")
 	}
-	// What the rescue drive reads without PowerShell is what Windows says.
+	low := rsLabLook(t, f)
+	if d := low.disk(target); !d.System {
+		t.Fatal("the rescue drive could be erased when started from it")
+	}
+}
+
+// rsLabLook checks that what the rescue drive reads without PowerShell is what
+// Windows says.
+func rsLabLook(t *testing.T, f mvFacts) mvFacts {
+	t.Helper()
 	low, err := rsLook()
 	if err != nil {
 		t.Fatal(err)
@@ -70,16 +80,56 @@ func TestMoveRescueMake(t *testing.T) {
 	for _, d := range f.Disks {
 		now := low.disk(d.Number)
 		if now == nil || now.Bytes != d.Bytes || now.Sector != d.Sector || now.Bus != d.Bus || now.Offline != d.Offline || len(now.Parts) != len(d.Parts) || now.Style != d.Style {
-			t.Fatalf("%+v is not like %+v", now, d)
+			t.Errorf("%+v is not like %+v", now, d)
+			continue
 		}
 		for i, p := range d.Parts {
 			if q := now.Parts[i]; q.Offset != p.Offset || q.Bytes != p.Bytes || q.Kind != p.Kind || q.Letter != p.Letter || q.FS != p.FS {
-				t.Fatalf("%+v is not like %+v", q, p)
+				t.Errorf("%+v is not like %+v", q, p)
 			}
 		}
 	}
-	if d := low.disk(target); !d.System {
-		t.Fatal("the rescue drive could be erased when started from it")
+	return low
+}
+
+// TestMoveRescueReads compares the two ways to read the drives on a throwaway
+// machine, and writes to a drive the way a rescue drive is written: by the name
+// of its volume, on the first drive of DRIVE_TOOLKIT_OTHER.
+func TestMoveRescueReads(t *testing.T) {
+	letter := strings.Split(os.Getenv("DRIVE_TOOLKIT_OTHER"), ",")[0]
+	if letter == "" {
+		t.Skip("DRIVE_TOOLKIT_OTHER is not set")
+	}
+	m := mvLabApp(t)
+	f, err := m.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	low := rsLabLook(t, f)
+	root := ""
+	for _, d := range low.Disks {
+		for _, p := range d.Parts {
+			if p.Letter == letter {
+				root = p.Volume
+			}
+		}
+	}
+	if !strings.HasPrefix(root, `\\?\Volume{`) {
+		t.Fatalf("no volume for %s: %+v", letter, low)
+	}
+	from, to := filepath.Join(t.TempDir(), "file.bin"), strings.TrimSuffix(root, `\`)+`\Rescue test\one\two\file.bin`
+	if err := os.WriteFile(from, []byte(strings.Repeat("example ", 300000)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	none := func(string, int64) {}
+	if err := rsCopy(context.Background(), from, to, none); err != nil {
+		t.Fatal(err)
+	}
+	if err := rsSame(context.Background(), from, to, none); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(letter + `:\Rescue test`); err != nil {
+		t.Fatal(err)
 	}
 }
 

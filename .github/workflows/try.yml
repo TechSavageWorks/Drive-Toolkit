@@ -35,3 +35,27 @@ jobs:
           name: rescue
           path: build/vm
           retention-days: 7
+  reads:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.20.14'
+          cache-dependency-path: shared/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
+          python .\scripts\build_drive_toolkit.py --tests
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - shell: powershell
+        run: |
+          $all = Get-Content .\scripts\Test-DriveToolkitTools.ps1
+          $all | Where-Object { $_ -notmatch "^    Invoke-Test '(?!TestMoveRescueReads)" } | Select-Object -First (($all | Select-String -SimpleMatch "TestMoveRescueReads'").LineNumber - 1) | Set-Content .\scripts\try.ps1
+          Add-Content .\scripts\try.ps1 '} finally {}'
+          .\scripts\try.ps1

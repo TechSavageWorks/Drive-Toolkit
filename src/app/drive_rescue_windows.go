@@ -231,13 +231,28 @@ func rsFormat(d mvDisk, work string, log mvLog) (string, error) {
 	}
 }
 
+// rsFolder makes a folder and those above it. os.MkdirAll can't on a path that
+// begins with the name of a volume: it tries to make the volume.
+func rsFolder(path string) error {
+	err := os.Mkdir(path, 0755)
+	if errors.Is(err, os.ErrNotExist) && len(filepath.Dir(path)) < len(path) {
+		if err = rsFolder(filepath.Dir(path)); err == nil {
+			err = os.Mkdir(path, 0755)
+		}
+	}
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	return err
+}
+
 func rsCopy(ctx context.Context, from, to string, step func(string, int64)) error {
 	in, err := os.Open(from)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
+	if err := rsFolder(filepath.Dir(to)); err != nil {
 		return err
 	}
 	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
@@ -515,7 +530,7 @@ func rsKeepLog(j *bkJob) {
 				continue
 			}
 			folder := strings.TrimSuffix(p.Volume, `\`) + `\Logs`
-			if os.MkdirAll(folder, 0755) == nil {
+			if rsFolder(folder) == nil {
 				_ = mvCopyFile(path, filepath.Join(folder, filepath.Base(path)))
 			}
 		}
