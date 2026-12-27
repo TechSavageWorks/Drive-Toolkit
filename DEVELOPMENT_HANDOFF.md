@@ -27,9 +27,8 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 | What | Where |
 | --- | --- |
-| File unlocker: which program holds a file or folder, and let it go | branch `claude/project-thread-jibmca`, pull request 1435 in the old repository; comes here first, rules from 1001 |
-| Disk speed test, a read test and all health values | branch `claude/project-thread-hjhoyu`, pull request 1439 there; comes after the file unlocker |
-| Columns of the Activity page that each person can choose | started 2026-12-26, comes here as its own pull request |
+| Tests of what 0.8.17 brought, on real Windows: `TestMoveUnlockForReal`, `TestMoveSpeedForReal`, `TestMoveActivityForReal`, and the comparison with DiskSpd | the run after the release |
+| Screenshots of Unlock, the speed test and the Activity columns for the README | after 0.8.17 |
 | Take Drive Toolkit out of the old repository, once the bridge is published | its `drive_*` files except `drive_expand*`, `drive_entry_windows.go` and `drive_extender*`, its workflows, scripts and documents |
 | Ideas offered, not approved | a smaller target drive, an image backup with a rescue USB drive, startup repair, secure erase, BIOS to UEFI |
 

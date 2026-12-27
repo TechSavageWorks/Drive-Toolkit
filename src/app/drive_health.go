@@ -30,6 +30,24 @@ type hpCheck struct {
 	Read    int64 // bytes in its whole life
 	Written int64
 	Errors  int64 // places or reads that failed for good
+
+	// Everything as the drive sent it, for the drawer with all values.
+	Log    []byte // an NVMe drive's health log
+	SMART  []byte // a SATA drive's attributes
+	Limits []byte // and the limits its maker set for them
+	About  hpAbout
+}
+
+// hpAbout is what a drive says about itself besides its condition.
+type hpAbout struct {
+	Firmware string
+	Link     string // how it is connected
+	Slower   string // why that is less than it can use, "" when it is not
+	Standard string
+	Turns    int // a minute, 0 for an SSD or when it does not say
+	Trim     int // 1 yes, -1 no, 0 not said
+	Warm     int // °C from which it warns, 0 when it does not say
+	Hot      int // °C it must not reach
 }
 
 func hpEmpty() hpCheck {
@@ -79,6 +97,7 @@ func hpNVMe(log []byte) (hpCheck, bool) {
 	h.Used = int(log[5])
 	h.Read, h.Written = hpUnits(log[32:]), hpUnits(log[48:])
 	h.Starts, h.Hours, h.Errors = hpCount(log[112:]), hpCount(log[128:]), hpCount(log[160:])
+	h.Log = log
 	warning := log[0]
 	if warning&(1<<3) != 0 {
 		h.add(hpBad, "The drive no longer accepts new data. It can only be read.")
@@ -169,7 +188,7 @@ func hpSATA(data []byte, failing bool) (hpCheck, bool) {
 	if !hours && !failing {
 		return h, false
 	}
-	h.Level = hpGood
+	h.Level, h.SMART = hpGood, data
 	// Some makers pack other numbers into the high bytes.
 	count := func(id byte) int64 {
 		if a, ok := seen[id]; ok {

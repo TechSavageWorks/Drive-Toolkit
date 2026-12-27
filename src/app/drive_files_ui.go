@@ -223,7 +223,9 @@ func (s *mvScreen) filesProgress(st flStatus) (rest bool) {
 				}
 			}
 			h.look, h.plan, h.touched = nil, flPlan{}, nil
-			s.ends(mvTabFiles, "Organize", st.Error, st.Canceled)
+			if !s.unlockChanged(st) {
+				s.ends(mvTabFiles, "Organize", st.Error, st.Canceled)
+			}
 			h.links.found, h.links.back, h.links.spotFor = nil, nil, ""
 			if st.Do == flMakeLink && st.Done && !st.Undoing {
 				h.links.to = ""
@@ -570,6 +572,9 @@ func (s *mvScreen) filesNews() []ui.Widget {
 	case h.st.Done:
 		out = append(out, ui.Notice("check", flDone(h.st, h.lastDo), ui.ToneGood))
 	}
+	if place := ulInUse(h.st, h.lastDo); place != "" {
+		out = append(out, ui.HBox(8, ui.SecondaryButton("Find what uses it", "search", func() { s.unlock(place) }), ui.Spacer()))
+	}
 	if h.unfinished() {
 		out = append(out, s.tripNews())
 	} else if h.last != "" {
@@ -732,6 +737,7 @@ func (s *mvScreen) fileMenu(place string, at ui.Point) {
 				s.render()
 			}
 		}},
+		{Text: "Find what uses it", Icon: "search", Action: func() { s.unlock(place) }},
 		{Text: "Copy path", Icon: "copy", Action: func() { ui.CopyNotice(s.Ctx(), place, "Path") }}}, nil)
 }
 

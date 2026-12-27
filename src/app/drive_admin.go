@@ -17,6 +17,7 @@ const (
 	// What the copy that opens as administrator goes on with.
 	mvTabArg    = "--tab"
 	mvUpdateArg = "--download-update"
+	ulPathArg   = "--unlock"
 )
 
 func (p *mvPrefs) alwaysAdmin() bool {
@@ -28,7 +29,7 @@ func (p *mvPrefs) alwaysAdmin() bool {
 func mvTabFrom(args []string) int {
 	for i := 0; i+1 < len(args); i++ {
 		if args[i] == mvTabArg {
-			if n, err := strconv.Atoi(args[i+1]); err == nil && n >= mvTabMove && n <= mvTabLive {
+			if n, err := strconv.Atoi(args[i+1]); err == nil && n >= mvTabMove && n <= mvTabUnlock {
 				return n
 			}
 		}
@@ -51,6 +52,9 @@ func (s *mvScreen) elevate(args ...string) {
 	}
 	h.asked = true
 	args = append([]string{mvTabArg, strconv.Itoa(s.tab)}, args...)
+	if s.tab == mvTabUnlock && s.lock.path != "" {
+		args = append(args, ulPathArg, s.lock.path)
+	}
 	s.render()
 	go func() {
 		err := h.Elevate(args...)
@@ -101,6 +105,8 @@ func (s *mvScreen) adminStrip() ui.Widget {
 	text := "Not running as administrator: scans take longer and leave out folders that are closed to you."
 	if s.tab == mvTabFiles {
 		text = "Not running as administrator: folders that are closed to you are left out."
+	} else if s.tab == mvTabUnlock {
+		text = "Not running as administrator: programs of Windows and of other people are found, but cannot be closed."
 	} else if s.tab == mvTabLive {
 		text = "Not running as administrator: only the drives are shown, not the programs and files that use them."
 	} else if h := &s.space; h.x != nil && h.x.unseen > 0 && !h.scan.Running {

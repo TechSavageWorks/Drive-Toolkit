@@ -2,7 +2,7 @@
 
 <h1 align="center">Drive Toolkit</h1>
 
-<p align="center"><b>Move Windows to a new drive, change partitions, and see how healthy and how full your drives are.</b></p>
+<p align="center"><b>Move Windows to a new drive, change partitions, and see how healthy, how fast and how full your drives are.</b></p>
 
 <p align="center">
 <a href="https://github.com/TechSavageWorks/Drive-Toolkit/releases/latest"><img src="https://img.shields.io/github/v/release/TechSavageWorks/Drive-Toolkit" alt="Latest release"></a>
@@ -41,6 +41,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 </tr>
 <tr>
 <td width="33%" valign="top"><h3>📈 Live activity</h3>Shows which drive is busy now, which programs and files cause it, and why.</td>
+<td width="33%" valign="top"><h3>🔓 Unlock</h3>Shows which programs keep a file or folder in use, and closes them so that you can delete, rename or move it.</td>
 </tr>
 </table>
 
@@ -63,6 +64,10 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 ### Health and space
 
 - **Drives are read only when you press a button.** Opening the app or a page, or picking a drive, reads nothing. After the press the drives show first; their health and what is on them follow, also when a drive has to wake up.
+- **Speed test** measures large files and small pieces, reading and writing, with the tests other programs use too (SEQ1M Q8T1, RND4K Q1T1 and so on). It says whether the drive is as fast as its kind should be, and marks a number that something else may have changed. Before it starts it says how much it writes. The test file is removed afterwards, also after a crash. A test that only reads is there too.
+- **Read test** reads everything stored on a drive once and shows where it pauses, gets slow or cannot be read. Nothing is written.
+- **Earlier results** are kept on this computer, so that you can compare drives, and one drive over time.
+- **Show all values** lists everything a drive reports about itself, with its firmware and connection.
 - **Drive health** is what the drive itself reports. Drives behind common ASMedia, Realtek and JMicron USB adapters are asked through the adapter. Others pass no report on, and then it says so. Not yet tested with a physical USB adapter.
 - **One look, seven views:** a map of the largest folders, rings, a folder tree, the largest files with a search, file types, age, and what grew. They all show the folder you opened and the file you picked. Press **Scan C:** to look through a drive. The result stays while the app is open; **Refresh** scans it again. **Scan a folder…** does the same for one folder.
 - **Fast:** on NTFS drives Drive Toolkit reads the drive's own list of files. Other drives are read folder by folder, which takes longer.
@@ -78,8 +83,20 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **A plain answer first:** which drive is busiest, the program behind most of it, and why. It also says when a drive is slow to answer.
 - **Programs or Files,** now, in the last minute, or since you started. **Share of the work** is the time the drive needed for it, so many tiny requests count for what they cost.
 - **The program that made a change counts,** also when Windows writes it to the drive a few seconds later.
+- **Choose the columns:** press **Columns…** above the list. **Folder** shows where a program, service or file is. More can be added: the file a program uses most, its program file, its maker and process ID, read and write speed, requests and the time for each, when it was last active, and for files who uses them. Programs and Files each keep their own choice, and it stays for the next start.
+- **One volume on two drives,** such as a mirror, has a card for each drive: H: drive 1 of 2 and H: drive 2 of 2.
 - **Click a drive** to see only that one. **Click a program or file** to see what it uses, or who uses it, and to show it in Explorer.
 - Without administrator rights only the drives are shown.
+
+### Unlock
+
+- **For "the file is open in another program".** Choose the file or folder, or drop it on the page when Drive Toolkit runs without administrator rights. **Find what uses it** in the menus of Organize and Activity leads here too.
+- **See who uses it:** each program, what it is, and which files it keeps in use. For a folder, everything in it is checked. Looking changes nothing.
+- **Ask to close** is like clicking the X of a window, so the program can still ask you to save. A service is stopped and can be started again on the same page. Explorer is restarted.
+- **End it…** is there for a program without a window, or one that stays open after it was asked. What is not saved in it is lost, so it needs a tick first.
+- **Then delete, rename or move it.** Deleting uses the recycle bin, and renaming and moving can be undone.
+- **Delete at the next restart…** when a program cannot be closed. This is for good and needs administrator rights.
+- **Protected:** programs that Windows needs, virus protection, and the files and folders of Windows. Programs of other people can only be closed with administrator rights.
 
 ### Organize
 
@@ -141,7 +158,7 @@ These are drawn by the app's own window on Windows, with example drives.
 
 ## Requirements
 
-- Windows x64. **Space** and **Organize** work without administrator rights, and **Activity** shows the drives; everything else needs them.
+- Windows x64. **Space**, **Organize** and **Unlock** work without administrator rights, and **Activity** shows the drives; everything else needs them.
 - To move Windows: a computer that starts with UEFI, a GPT system drive, and a new drive with room for the whole C: partition as large as it is now.
 - To move a partition: an NTFS data partition on a GPT drive, with free space next to it. C: of the running Windows cannot be moved.
 - Tested on Windows Server 2025 with virtual drives, and with a whole Windows 11 in a virtual machine. Moving Windows has also been done on a real computer. Moving partitions has only been tested on virtual drives.

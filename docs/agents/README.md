@@ -36,3 +36,8 @@ In rules 440 to 499 "the app" is Server Inventory and Migration Manager, and `re
 | [494](rules/491-500.md#rule-494) | A Catch up of Drive Toolkit reads only what changed |
 | [495](rules/491-500.md#rule-495) | A catch-up turns the computer off, or says why it did not |
 | [498](rules/491-500.md#rule-498) | Extending says how much to add; free space in the Space map folds; numbers in lists are never cut |
+| [1001](rules/1001-1010.md#rule-1001) | The file unlocker asks programs to close and never touches their handles |
+| [1002](rules/1001-1010.md#rule-1002) | The speed test: how it measures, what makes a number doubtful, checked against DiskSpd |
+| [1003](rules/1001-1010.md#rule-1003) | The read test finds pauses, slow parts and unreadable places |
+| [1004](rules/1001-1010.md#rule-1004) | All values a drive reports about itself, in a drawer |
+| [1005](rules/1001-1010.md#rule-1005) | Each person chooses the columns of the Activity lists |

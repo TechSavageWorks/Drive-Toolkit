@@ -233,6 +233,7 @@ func runDriveToolkit() error {
 	eng.record().bringOver(a.update.appDataRoot)
 	eng.record().note("Drive Toolkit %s opened %s.", appVersion, rights)
 	growSeen = eng.extended
+	go eng.speedSweep()
 	var screen *mvScreen
 	api := mvGrowAPI{a, eng, func() { screen.Post(func() { screen.elevate(mvUpdateArg) }) }}
 	screen = newMoveScreen(eng, api)
@@ -241,7 +242,7 @@ func runDriveToolkit() error {
 	quit := func() { leave = true; win.Close() }
 	prefs := mvLoadPrefs(a.update.settingsDir)
 	shell := &mvShell{Prefs: prefs, Upd: screens.NewUpdater(api), WindowsDark: mvDark, Quit: quit,
-		Limited: !a.admin, First: mvTabFrom(os.Args[1:]) + 1,
+		Limited: !a.admin, First: mvTabFrom(os.Args[1:]) + 1, Unlock: ulPathFrom(os.Args[1:]),
 		Elevate:  func(args ...string) error { return mvElevate(args...) },
 		Show:     func(dark bool) { win.SetDark(dark); win.UI.SetTheme(look(dark)) },
 		OpenLogs: eng.showLog}
@@ -289,6 +290,7 @@ func runDriveToolkit() error {
 	shell.Upd.Stop()
 	close(a.shutdown)
 	// The copy and a drive extension end properly before the program does.
+	eng.speedEnd()
 	eng.job.stop(true)
 	eng.shift.stop(true)
 	acOnly.stop()

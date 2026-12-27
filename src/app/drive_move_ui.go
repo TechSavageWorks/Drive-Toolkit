@@ -34,6 +34,7 @@ const (
 	mvTabSpace
 	mvTabFiles
 	mvTabLive
+	mvTabUnlock
 )
 
 type mvScreen struct {
@@ -78,6 +79,8 @@ type mvScreen struct {
 	part     ptScreen
 	files    flScreen
 	live     acScreen
+	lock     ulScreen
+	speed    sdScreen
 	shell    *mvShell
 
 	head    *ui.Box
@@ -105,13 +108,16 @@ func newMoveScreen(eng mvEngine, grow screens.API) *mvScreen {
 	s.Axis = ui.AxisColumn
 	s.StyleFn = func(x *ui.Ctx) ui.Style { return ui.Style{Background: x.Theme.BgToken} }
 	s.typed = ui.NewTextField("Size in GB", func(string) { s.resize(); s.render() })
-	s.tabs = ui.NewSegSwitch([]string{"Move Windows", "Partitions", "Drive health", "Space", "Organize", "Activity"}, func(i int) {
+	s.tabs = ui.NewSegSwitch([]string{"Move Windows", "Partitions", "Health and speed", "Space", "Organize", "Activity", "Unlock"}, func(i int) {
 		s.tab, s.say = i, ""
 		if h := &s.space; i == mvTabSpace && !h.clean.Cleaning && (len(h.volumes) == 0 || h.x == nil && !h.scan.Running) {
 			s.openSpace(false, false)
 		}
 		if i == mvTabFiles {
 			s.openFiles()
+		}
+		if i == mvTabUnlock {
+			s.watchLock()
 		}
 		s.render()
 	})
@@ -156,6 +162,11 @@ func newMoveScreen(eng mvEngine, grow screens.API) *mvScreen {
 // Start opens the page that waits for something, and finishes the first start
 // on the new drive. No drive is read until a button is pressed (rule 461).
 func (s *mvScreen) Start() {
+	defer func() {
+		if s.shell.Unlock != "" && s.tab == mvTabUnlock {
+			s.unlock(s.shell.Unlock)
+		}
+	}()
 	first := s.shell.First - 1
 	if s.shell.Limited {
 		if first < 0 {
@@ -246,7 +257,7 @@ func (s *mvScreen) read() {
 }
 
 func (s *mvScreen) busy() bool {
-	return s.st.Running || s.shift.st.Running || s.part.st.Running || s.space.clean.Cleaning || s.files.st.changing()
+	return s.st.Running || s.shift.st.Running || s.part.st.Running || s.space.clean.Cleaning || s.files.st.changing() || s.speed.st.Running
 }
 
 func (s *mvScreen) review() {
@@ -501,8 +512,10 @@ func (s *mvScreen) render() {
 	s.bar, s.scroll.MinH = nil, 0
 	s.tabs.Active = s.tab
 	s.showStrip()
-	closed := s.shell != nil && s.shell.Limited && (mvNeedsAdmin(s.tab) || s.tab == mvTabSpace && s.space.view == spViewClean)
-	s.refresh.Hidden = s.tab == mvTabLive || s.page == mvPageCopy && s.tab == mvTabMove || closed && s.tab != mvTabSpace
+	closed := s.shell != nil && s.shell.Limited && (mvNeedsAdmin(s.tab) && s.tab != mvTabHealth || s.tab == mvTabSpace && s.space.view == spViewClean)
+	s.lock.on.Store(s.tab == mvTabUnlock)
+	health := s.tab == mvTabHealth && (s.speed.view != sdViewHealth || s.shell.Limited)
+	s.refresh.Hidden = s.tab == mvTabLive || s.tab == mvTabUnlock || health || s.page == mvPageCopy && s.tab == mvTabMove || closed && s.tab != mvTabSpace
 	s.refresh.Disabled = s.reading || s.leaving || s.space.loading
 	s.refresh.Tooltip = ""
 	if s.tab != mvTabFiles {
@@ -521,13 +534,15 @@ func (s *mvScreen) render() {
 	} else if s.tab == mvTabParts {
 		kids, foot = s.partsPage()
 	} else if s.tab == mvTabHealth {
-		kids = s.healthPage()
+		kids, foot = s.healthViews()
 	} else if s.tab == mvTabSpace {
 		kids, foot = s.spacePage()
 	} else if s.tab == mvTabFiles {
 		kids, foot = s.filesPage()
 	} else if s.tab == mvTabLive {
 		kids, foot = s.activityPage()
+	} else if s.tab == mvTabUnlock {
+		kids, foot = s.unlockPage()
 	} else {
 		if s.page != mvPageMoved {
 			s.stepper.Go(s.page)
@@ -554,14 +569,14 @@ func (s *mvScreen) render() {
 		}
 		kids = append(kids, page...)
 	}
-	if s.shell != nil && s.shell.Limited && !closed {
+	if s.shell != nil && s.shell.Limited && !closed && s.tab != mvTabHealth {
 		kids = append([]ui.Widget{s.adminStrip()}, kids...)
 	}
 	s.content.Children = kids
 	status := mvText(s.say, 12.5, ui.WeightNormal, s.sayTone)
 	status.Grow, status.Shrink = 1, true
 	// These pages tell about what is picked there.
-	status.Hidden = s.say == "" && (s.tab == mvTabSpace && s.space.view != spViewClean || s.tab == mvTabFiles || s.tab == mvTabLive || s.tab == mvTabParts && s.part.do == ptPick && s.shift.guid == "")
+	status.Hidden = s.say == "" && (s.tab == mvTabSpace && s.space.view != spViewClean || s.tab == mvTabFiles || s.tab == mvTabLive || s.tab == mvTabUnlock || s.tab == mvTabHealth && s.speed.view == sdViewPast || s.tab == mvTabParts && s.part.do == ptPick && s.shift.guid == "")
 	s.foot.Children = append([]ui.Widget{status}, foot...)
 	s.foot.Hidden = len(foot) == 0 && s.say == ""
 	s.Relay()

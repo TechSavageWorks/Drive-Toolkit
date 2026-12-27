@@ -20,6 +20,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 )
 
@@ -540,10 +541,18 @@ func acAskPrograms(t *acTrack, list []*acProg) {
 	services := acRunning()
 	for _, p := range list {
 		path, name := acProgramOf(p.pid)
+		maker := ""
+		if path != "" {
+			maker = acVersionText(path, "CompanyName")
+		}
 		var names []string
 		var shown []string
 		for _, s := range services[p.pid] {
 			names, shown = append(names, s[0]), append(shown, s[1])
+		}
+		own := ""
+		if len(names) == 1 && strings.EqualFold(acFileName(path), "svchost.exe") {
+			own = acServiceFile(names[0])
 		}
 		t.mu.Lock()
 		if p.Image == "" {
@@ -551,10 +560,13 @@ func acAskPrograms(t *acTrack, list []*acProg) {
 		}
 		// The number may belong to another program by now.
 		if strings.EqualFold(acFileName(path), p.Image) {
-			p.Path, p.Name = path, name
+			p.Path, p.Name, p.Maker = path, name, maker
 		}
 		if strings.EqualFold(p.Image, "svchost.exe") {
 			p.Services = shown
+			if own != "" {
+				p.Path = own
+			}
 		}
 		p.Why = acServiceWhy(names)
 		t.mu.Unlock()
@@ -577,7 +589,33 @@ func acProgramOf(pid uint32) (path, name string) {
 }
 
 // acDescribed is the name a program's maker gave it.
-func acDescribed(path string) string {
+func acDescribed(path string) string { return acVersionText(path, "FileDescription") }
+
+// acServiceFile is the file with a service that runs inside svchost.exe, which
+// says more than the place of svchost.exe itself.
+func acServiceFile(service string) string {
+	for _, under := range []string{`\Parameters`, ""} {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\`+service+under, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		file, _, err := k.GetStringValue("ServiceDll")
+		k.Close()
+		if err != nil || file == "" {
+			continue
+		}
+		if full, err := registry.ExpandString(file); err == nil {
+			file = full
+		}
+		if len(file) > 3 && file[1] == ':' {
+			return file
+		}
+	}
+	return ""
+}
+
+// acVersionText is one of the texts a program's maker put into its file.
+func acVersionText(path, what string) string {
 	size, err := windows.GetFileVersionInfoSize(path, nil)
 	if err != nil || size == 0 {
 		return ""
@@ -594,7 +632,7 @@ func acDescribed(path string) string {
 	}
 	for _, language := range languages {
 		var text *uint16
-		if windows.VerQueryValue(unsafe.Pointer(&block[0]), `\StringFileInfo\`+language+`\FileDescription`, unsafe.Pointer(&text), &n) == nil && n > 0 && text != nil {
+		if windows.VerQueryValue(unsafe.Pointer(&block[0]), `\StringFileInfo\`+language+`\`+what, unsafe.Pointer(&text), &n) == nil && n > 0 && text != nil {
 			if s := strings.TrimSpace(windows.UTF16ToString(unsafe.Slice(text, n))); s != "" {
 				return s
 			}
