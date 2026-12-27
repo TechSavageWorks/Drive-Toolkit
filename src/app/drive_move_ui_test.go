@@ -19,6 +19,7 @@ import (
 type mvFakeEngine struct {
 	save    bkStatus
 	saves   []bkAsk
+	gone    []bool // Leave: true for a restart
 	image   string // what is picked
 	images  []imImage
 	created *imNew

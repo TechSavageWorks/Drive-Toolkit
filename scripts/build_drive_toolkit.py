@@ -71,7 +71,7 @@ def main():
         subprocess.run(['go', 'test', '-c', '-tags=drivetoolkit', '-trimpath', '-o', OUT / 'drive-toolkit.test.exe', '.'],
                        cwd=package, env=env, check=True)
     data = exe.read_bytes()
-    for script in ('Move-WindowsDrive.ps1', 'Expand-WindowsDrive.ps1'):
+    for script in ('Move-WindowsDrive.ps1', 'New-RescueDrive.ps1', 'Expand-WindowsDrive.ps1'):
         if (package / script).read_bytes() not in data:
             raise ValueError('Drive Toolkit is missing ' + script)
     if b'Export-ServerInventory.ps1' in data:

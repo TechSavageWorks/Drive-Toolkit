@@ -723,6 +723,7 @@ const (
 	bkBackup = iota
 	bkRestore
 	bkVerify
+	bkStick // make a rescue USB drive
 )
 
 type bkAsk struct {
@@ -761,6 +762,8 @@ func (s bkStatus) names() []string {
 		return []string{"Check the backup and the drive", "Erase the drive", "Write the backup and read it back", "Make the drive ready"}
 	case bkVerify:
 		return []string{"Read the whole backup and compare it"}
+	case bkStick:
+		return []string{"Check the USB drive", "Prepare a copy of Windows Recovery", "Erase the USB drive and copy to it", "Read the USB drive and compare it"}
 	}
 	return []string{"Check the drive and the place for the backup", "Take a snapshot of the drive", "Write the backup", "Read the backup and compare it"}
 }
@@ -786,7 +789,7 @@ func bkSourceBlock(f mvFacts, d mvDisk) string {
 func bkTargetBlock(f mvFacts, d mvDisk, need int64) string {
 	for _, p := range d.Parts {
 		if p.Letter != "" && p.Letter == f.Letter {
-			return "Windows runs from this drive. Only a rescue drive could restore it"
+			return "Windows runs from this drive. A rescue USB drive can restore it"
 		}
 	}
 	switch {

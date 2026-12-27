@@ -68,8 +68,11 @@ func (m *mvWindows) Backup(ask bkAsk) error {
 			title, do = "Restore to %s from %s", m.restore
 		} else if ask.Do == bkVerify {
 			title, do = "Check a backup%.0s: %s", m.verify
+		} else if ask.Do == bkStick {
+			title, do = "Make a rescue drive on %s%.0s", m.makeRescue
 		}
 		log, end := m.openLog(&j.mvJob, title, mvDriveName(ask.Disk), ask.File)
+		defer rsKeepLog(j) // once the log is complete
 		defer end()
 		err := do(ctx, ask, log)
 		if err != nil && ctx.Err() != nil {
@@ -97,7 +100,7 @@ func (m *mvWindows) bkNote(text string) {
 // reviewed looks at the drives again and returns the one that was chosen, if
 // it is still the same.
 func (m *mvWindows) reviewed(want mvDisk) (mvFacts, mvDisk, error) {
-	f, err := m.fresh()
+	f, err := m.looked()
 	if err != nil {
 		return f, want, err
 	}
@@ -618,7 +621,11 @@ func (m *mvWindows) restore(ctx context.Context, ask bkAsk, log mvLog) error {
 		}
 		// The script checks the drive once more on its own. It is never
 		// stopped part way.
-		if _, err := m.script(context.Background(), "Change", ptChange{Key: "erase", Disk: d}); err != nil {
+		if rsHere {
+			if err := rsErase(d); err != nil {
+				return err
+			}
+		} else if _, err := m.script(context.Background(), "Change", ptChange{Key: "erase", Disk: d}); err != nil {
 			return err
 		}
 	} else {

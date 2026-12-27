@@ -30,6 +30,7 @@ type evEngine struct {
 	fail   bool
 	runs   bool // work goes on until it is stopped
 	update bool // a newer version waits
+	rescue bool // started from a rescue drive
 }
 
 func (e *evEngine) did(what string) error {
@@ -301,6 +302,7 @@ func evOpen(t *testing.T, open func() *evEngine, read, limited bool) *evWindow {
 	e := open()
 	w := &evWindow{e: e}
 	w.mvUITest = mvOpenWith(t, e, func(h *mvShell) {
+		h.Rescue = e.rescue
 		h.Limited, h.Upd = limited, screens.NewUpdater(evUpdates{e})
 		h.OpenLogs = func() error { w.outer = append(w.outer, "logs"); return nil }
 		menu := false
@@ -334,7 +336,7 @@ func (w *evWindow) settle() {
 			quiet.Reset(8 * time.Millisecond)
 			continue
 		case <-quiet.C:
-			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.lost.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched && !w.s.speed.hh.changing && !w.s.backup.watched && !w.s.backup.opening {
+			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.lost.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched && !w.s.speed.hh.changing && !w.s.backup.watched && !w.s.backup.opening && !w.s.backup.searching {
 				w.u.Layout()
 				return
 			}
@@ -665,6 +667,7 @@ func TestMoveEveryButton(t *testing.T) {
 		"an earlier copy":     {engine(mvCopiedFacts, nil), true, false},
 		"an unfinished copy":  {engine(mvHalfFacts, func(e *evEngine) { mvHalfDisk(&e.facts).Half = true }), true, false},
 		"a stopped partition": {engine(ptTestFacts, func(e *evEngine) { e.left = &shJob{Title: "D: Files", DiskName: "Example"} }), true, false},
+		"a rescue drive":      {engine(rsTestFacts, func(e *evEngine) { e.rescue = true }), false, false},
 		"runs from the copy": {engine(func() mvFacts {
 			f := mvTestFacts()
 			f.OldID = "old-id"

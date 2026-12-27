@@ -20,6 +20,7 @@ const (
 	bkViewSave = iota
 	bkViewRestore
 	bkViewImages
+	bkViewRescue
 )
 
 const bkPrefFolder = "backupFolder"
@@ -47,6 +48,11 @@ type bkScreen struct {
 	agreed  bool
 	noCheck bool // do not read the whole backup first
 
+	stick     int       // the drive that becomes a rescue drive, -1 for none
+	found     []rsFound // on a computer started from one
+	searched  bool
+	searching bool
+
 	images  []imImage
 	listed  bool
 	imgErr  string
@@ -65,7 +71,7 @@ type bkScreen struct {
 
 func (s *mvScreen) initBackup() {
 	h := &s.backup
-	h.disk, h.target = -1, -1
+	h.disk, h.target, h.stick = -1, -1, -1
 	h.name = ui.NewTextField("Name of the file", func(string) { s.render() })
 	h.title = ui.NewTextField("Name of the file", func(string) { s.render() })
 	h.size = ui.NewTextField("Size in GB", func(string) { s.render() })
@@ -86,12 +92,15 @@ func (s *mvScreen) openBackup() {
 
 func (s *mvScreen) backupPage() (page, foot []ui.Widget) {
 	h := &s.backup
-	views := flSeg([]string{"Back up a drive", "Restore a backup", "Disk images"}, h.view, func(i int) {
-		h.view, h.making, s.say = i, false, ""
+	views := flSeg([]string{"Back up a drive", "Restore a backup", "Disk images", "Rescue USB drive"}, h.view, func(i int) {
+		h.view, h.making, h.agreed, s.say = i, false, false, ""
 		s.openBackup()
 		s.render()
 	})
 	page = []ui.Widget{ui.HBox(0, views, ui.Spacer())}
+	if s.shell.Rescue {
+		page = nil
+	}
 	var kids []ui.Widget
 	switch {
 	case h.view == bkViewImages && h.making:
@@ -100,10 +109,17 @@ func (s *mvScreen) backupPage() (page, foot []ui.Widget) {
 		kids, foot = s.imagesPage()
 	case h.st.Running || h.ended:
 		kids, foot = s.backupProgress()
+	case s.shell.Rescue && h.file == "":
+		kids, foot = s.foundPage()
 	case h.view == bkViewRestore:
 		kids, foot = s.restorePage()
+	case h.view == bkViewRescue:
+		kids, foot = s.stickPage()
 	default:
 		kids, foot = s.savePage()
+	}
+	if s.shell.Rescue && !h.st.Running {
+		foot = append(s.leaveButtons(), foot...)
 	}
 	return append(page, kids...), foot
 }
@@ -256,6 +272,9 @@ func (s *mvScreen) loadBackup(p string) {
 func (s *mvScreen) restorePage() (page, foot []ui.Widget) {
 	h := &s.backup
 	choose := ui.SecondaryButton("Choose a backup…", "folder", s.pickBackup)
+	if s.shell.Rescue {
+		choose = ui.SecondaryButton("Choose another backup", "", func() { h.file, s.say = "", ""; s.render() })
+	}
 	choose.Disabled = h.opening
 	if h.file == "" {
 		return []ui.Widget{mvCard(mvText("Put a backup back on a drive", 14, ui.WeightBold, ui.ToneText),
@@ -308,6 +327,8 @@ func (s *mvScreen) restorePage() (page, foot []ui.Widget) {
 		if why == "" {
 			card.Children = append(card.Children, mvText("On it now: "+mvHolds(d), 12.5, ui.WeightNormal, ui.ToneText))
 			card.Children = append(card.Children, hpNotice(d, false)...)
+		} else if from, _ := s.facts.source(); from != nil && from.Number == d.Number {
+			card.Children = append(card.Children, ui.HBox(0, ui.SecondaryButton("Make a rescue USB drive", "", func() { h.view = bkViewRescue; s.render() }), ui.Spacer()))
 		}
 		page = append(page, card)
 		if picked != nil && under == 0 {
@@ -324,8 +345,7 @@ func (s *mvScreen) restorePage() (page, foot []ui.Widget) {
 		page = append(page, mvText(fmt.Sprintf("The new drive is larger. %s stays free at its end. You can use it later with Extend under Partitions.", vmFormatBytes(picked.Bytes-d.Bytes)), 12.5, ui.WeightNormal, ui.ToneMuted))
 	}
 	page = append(page, ui.Notice("safetyWarn", fmt.Sprintf("Everything on %s is erased: %s.", mvDriveName(*picked), mvHolds(*picked)), ui.ToneBad))
-	tick := ui.NewConfirmTick(fmt.Sprintf("Erase %s (%s%s), disk %d", mvDriveName(*picked), vmFormatBytes(picked.Bytes), mvIf(picked.Serial != "", ", serial "+picked.Serial), picked.Number), nil)
-	tick.Checked = h.agreed
+	tick := s.eraseTick(*picked)
 	run := ui.PrimaryButton("Erase and restore", func() {
 		if h.agreed {
 			s.startBackup(bkAsk{Do: bkRestore, File: h.file, Disk: *picked, Check: !h.noCheck})
@@ -370,7 +390,7 @@ func (s *mvScreen) startBackup(ask bkAsk) {
 
 func (st bkStatus) title() string {
 	name := vmNonEmpty(st.Disk, "the drive")
-	return [...]string{"Backing up " + name, "Restoring to " + name, "Checking " + filepath.Base(st.File)}[st.Do]
+	return [...]string{"Backing up " + name, "Restoring to " + name, "Checking " + filepath.Base(st.File), "Making a rescue drive on " + name}[st.Do]
 }
 
 func (s *mvScreen) backupNow(st bkStatus) {
@@ -382,8 +402,9 @@ func (s *mvScreen) backupNow(st bkStatus) {
 		if s.say == "Stopping…" {
 			s.say = ""
 		}
-		s.ends(mvTabBackup, [...]string{"The backup", "The restore", "The check of a backup"}[st.Do], st.Error, st.Canceled)
-		if st.Do == bkRestore && st.Erased {
+		s.ends(mvTabBackup, [...]string{"The backup", "The restore", "The check of a backup", "The rescue drive"}[st.Do], st.Error, st.Canceled)
+		if (st.Do == bkRestore || st.Do == bkStick) && st.Erased {
+			h.stick, h.agreed = -1, false
 			s.space.volumes, s.space.kept = nil, nil
 			s.read() // the drive is a different one now
 		}
@@ -473,6 +494,11 @@ func (s *mvScreen) backupProgress() (page, foot []ui.Widget) {
 		hint = "You can keep using this computer. Leave the drive and the backup connected."
 	} else if st.Do == bkVerify {
 		hint = "You can keep using this computer."
+	} else if st.Do == bkStick {
+		hint = "You can keep using this computer. Preparing Windows Recovery takes some minutes. Cancel waits until that step is finished."
+	}
+	if s.shell.Rescue {
+		hint = "Leave the drives connected and the computer on."
 	}
 	page = append(page, mvText(hint, 12.5, ui.WeightNormal, ui.ToneMuted))
 	stop := ui.SecondaryButton("Cancel", "", func() {
@@ -504,6 +530,11 @@ func (s *mvScreen) backupEnd() (page, foot []ui.Widget) {
 			}))
 		case bkRestore:
 			title, text = "The backup is on "+vmNonEmpty(st.Disk, "the drive")+". All of it was read back and compared.", st.Held
+			if s.shell.Rescue && text == "" {
+				text = "Press Restart and take the rescue drive out."
+			}
+		case bkStick:
+			title, text = "The rescue drive is ready. All of it was read back and compared.", rsHowTo
 		default:
 			title, text = "This backup is sound.", "Every part of "+st.File+" is as it was saved."
 		}
@@ -521,6 +552,10 @@ func (s *mvScreen) backupEnd() (page, foot []ui.Widget) {
 			after = "The drive is not usable yet. Restore the same backup to it again to finish: what is already written is kept."
 		case st.Do == bkRestore:
 			after = "The drive was not changed."
+		case st.Do == bkStick && st.Erased:
+			after = "The USB drive was erased, but is not finished. Make the rescue drive again."
+		case st.Do == bkStick:
+			after = "The USB drive was not changed."
 		}
 		if st.Canceled {
 			page = []ui.Widget{ui.Notice("about", strings.TrimSpace("You stopped it. "+after), ui.ToneMuted)}

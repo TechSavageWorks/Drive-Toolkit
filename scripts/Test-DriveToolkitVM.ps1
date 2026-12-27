@@ -8,9 +8,13 @@
 # drives of mounted disk files, but not of a VM's own.
 # With -Backup it backs the running Windows up to a file, restores that to the
 # larger disk and starts the computer from it alone (rule 1014).
+# With -Rescue it makes a rescue drive, takes the disk with Windows out, starts
+# from the rescue drive, restores the backup there to an empty disk and starts
+# Windows from that (rule 1020).
 param(
     [switch]$Drives,
     [switch]$Backup,
+    [switch]$Rescue,
     [string]$Program = '.\build\Drive-Toolkit.exe',
     [string]$Tests = '.\build\drive-toolkit.test.exe',
     [string]$Work = 'D:\drive-toolkit-vm',
@@ -265,7 +269,7 @@ try {
         Say 'Everything passed'
         return
     }
-    if ($Backup) {
+    if ($Backup -or $Rescue) {
         $store = Join-Path $Work 'store.vhdx'
         $null = New-VHD -Path $store -SizeBytes 60GB -Dynamic
         Add-VMHardDiskDrive -VMName $vm -ControllerType SCSI -ControllerNumber 0 -ControllerLocation 3 -Path $store
@@ -284,6 +288,46 @@ try {
             }
         }
         $files = @(Get-GuestHashes)
+        if ($Rescue) {
+            $stick = Join-Path $Work 'stick.vhdx'
+            $null = New-VHD -Path $stick -SizeBytes 8GB -Dynamic
+            Add-VMHardDiskDrive -VMName $vm -ControllerType SCSI -ControllerNumber 0 -ControllerLocation 4 -Path $stick
+            Start-Sleep 10
+            $settings = Guest { (bcdedit.exe /enum all | Out-String) + (reagentc.exe /info | Out-String) }
+            Say 'Making a backup and a rescue drive'
+            $text = Guest {
+                $env:DRIVE_TOOLKIT_VM_TARGET = [string](Get-Disk | Where-Object { $_.Size -eq 8GB }).Number
+                $env:DRIVE_TOOLKIT_FOLDER = 'S:\'
+                $ErrorActionPreference = 'Continue'
+                & C:\Lab\drive-toolkit.test.exe '-test.v' '-test.run' '^TestMoveRescueMake$' '-test.timeout' '60m' 2>&1 | Out-String
+            }
+            $made = $text -match '(?m)^--- PASS: TestMoveRescueMake'
+            Check 'The rescue drive was made' $made $text
+            if (-not $made) { throw 'There is no rescue drive' }
+            $same = $settings -eq (Guest { (bcdedit.exe /enum all | Out-String) + (reagentc.exe /info | Out-String) })
+            Check 'The start settings of this Windows are as before' $same
+            Stop-Guest
+            Get-VMHardDiskDrive -VMName $vm | Where-Object { $_.Path -eq $old } | Remove-VMHardDiskDrive
+            Set-VMFirmware -VMName $vm -FirstBootDevice (Get-VMHardDiskDrive -VMName $vm | Where-Object { $_.Path -eq $stick })
+            Check 'Secure Boot is on' ((Get-VMFirmware $vm).SecureBoot -eq 'On')
+            Start-VM $vm
+            for ($i = 1; (Get-VM $vm).State -ne 'Off'; $i++) {
+                if ($i -gt 90) { Save-Screen 'rescue-stuck'; Stop-VM -Name $vm -TurnOff -Force; break }
+                Start-Sleep 20
+                # One picture is kept: the last one shows the window.
+                if ($i % 3 -eq 0) { Save-Screen 'rescue' 6>$null }
+            }
+            $shown = Join-Path $Out 'rescue.png'
+            if (Test-Path $shown) { Write-Host ('PICTURE rescue ' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($shown))) }
+            $disk = Mount-VHD -Path $store -ReadOnly -PassThru | Get-Disk
+            $volume = $disk | Get-Partition | Get-Volume | Where-Object FileSystemLabel -eq 'Store'
+            $text = try { [IO.File]::ReadAllText($volume.Path + 'Backups\rescue.txt') } catch { "No word from the rescue drive: $_" }
+            Dismount-VHD -Path $store
+            Check 'The rescue drive started and restored Windows' ($text -match '(?m)^RESTORED') $text
+            Check 'Its window opened' ($text -match '(?m)^WINDOW')
+            if ($text -notmatch '(?m)^RESTORED') { throw 'The restore failed' }
+            Get-VMHardDiskDrive -VMName $vm | Where-Object { $_.Path -eq $stick } | Remove-VMHardDiskDrive
+        } else {
         Say "Backing Windows up and restoring it; $($files.Count) files hashed"
         $text = Guest {
             $env:DRIVE_TOOLKIT_VM_TARGET = [string](Get-Disk | Where-Object { $_.Size -eq 120GB }).Number
@@ -295,6 +339,7 @@ try {
         Check 'Windows was backed up and restored' $restored $text
         if (-not $restored) { throw 'The restore failed' }
         Stop-Guest
+        }
         Get-VMHardDiskDrive -VMName $vm | Where-Object { $_.Path -in $old, $new } | Remove-VMHardDiskDrive
         Add-VMHardDiskDrive -VMName $vm -ControllerType SCSI -ControllerNumber 0 -ControllerLocation 0 -Path $new
         Set-VMFirmware -VMName $vm -FirstBootDevice (Get-VMHardDiskDrive -VMName $vm -ControllerNumber 0 -ControllerLocation 0)

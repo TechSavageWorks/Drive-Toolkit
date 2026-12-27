@@ -117,8 +117,9 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 
 - **A whole drive in one file:** Windows, programs, settings and files. Only what is in use is saved, the drive is only read, and you can keep working. The finished file is read back and compared.
 - **Get single files out:** a backup is a normal VHDX file. Double-click it, or open it under **Disk images**, and copy what you need.
-- **Restore** it to any drive that is large enough, except the one Windows runs from. The backup is checked before anything is erased, and everything written is read back. A restore that was interrupted goes on where it stopped.
+- **Restore** it to any drive that is large enough. For the drive Windows runs from, start from a rescue USB drive. The backup is checked before anything is erased, and everything written is read back. A restore that was interrupted goes on where it stopped.
 - **A restored Windows** is prepared to start from an NVMe or a SATA drive. While the drive it came from is still connected, the restored one stays offline, because Windows cannot use both.
+- **Rescue USB drive:** starts a computer whose Windows no longer starts, finds your backups on the connected drives and restores one. It is made from this computer's own Windows Recovery. The computer needs UEFI, and the backup must be on a drive that is not locked by BitLocker.
 - **Disk images:** open an ISO, VHD or VHDX file as a drive, for reading only unless you tick **Allow changes**. Make an empty VHDX or VHD file that works like a drive of its own.
 - **Not protected by BitLocker:** a backup can be read by anyone who has the file, also when the drive uses BitLocker.
 
@@ -200,6 +201,8 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Restore a backup</b></summary><br><img src="docs/images/restore.png" width="900" alt="The backup with its date and partitions, and the drives it can be restored to"></details>
 
+<details><summary><b>Rescue USB drive</b></summary><br><img src="docs/images/rescue-drive.png" width="900" alt="The USB drives that can become a rescue drive, with a box to tick before one is erased"></details>
+
 <details><summary><b>Disk images</b></summary><br><img src="docs/images/disk-images.png" width="900" alt="An ISO file and a VHDX file open as drives, each with buttons to show its files and close it"></details>
 
 <details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look, the entries for Explorer and the update page"></details>
@@ -245,6 +248,8 @@ These are drawn by the app's own window on Windows, with example drives.
 - **Get files back from a deleted partition:** write nothing more to that drive. On **Partitions**, click it and press **Find lost partitions…**, start with **Quick**, press **Show files**, tick what you want and press **Copy to…**. If nothing is found, try **Thorough**.
 - **Back up a drive:** open **Backup**, click the drive, choose a folder on another drive and press **Back up**.
 - **Restore a drive:** open **Backup**, then **Restore a backup**, and choose the file. Click the drive to restore to, check its name and serial number, tick the box and press **Erase and restore**.
+- **Make a rescue drive:** open **Backup**, then **Rescue USB drive**. Click a USB drive of 2 GB or more, tick the box and press **Erase and make it**.
+- **Restore the drive Windows runs from:** connect the rescue drive and the drive with the backup, turn the computer on and choose the USB drive in its start menu. Press **Find my backups**, then **Use this backup**.
 - **Open an ISO file:** open **Backup**, then **Disk images**, and press **Open a disk image…**. **Close** takes the drive away again and keeps the file.
 - **Start as administrator:** press **Restart as administrator** where it is offered, or in **Settings**. Tick **Always start as administrator** there to start that way every time; Windows still asks for your permission.
 - **Test a new USB stick or card:** open **Health and speed**, then **Full test**, pick the drive, tick the box and press **Start the test**. It can take hours. **Stop** ends it at any time and removes the test files.
