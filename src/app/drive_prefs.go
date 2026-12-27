@@ -202,6 +202,17 @@ func (s *mvScreen) mayClose(refusal string) bool {
 	case s.eng.SpeedStatus().Running:
 		title, yes = "Stop the test and close?", "Stop and close"
 		text = "A drive is still being tested. Your files are not touched, and the test file is removed."
+	case s.eng.BackupStatus().Running:
+		title, yes = "Stop the backup and close?", "Stop and close"
+		text = "A drive is still being backed up. The drive is not changed, and the unfinished file is removed."
+		if st := s.eng.BackupStatus(); st.Do == bkVerify {
+			title, text = "Stop the check and close?", "A backup is still being checked. Nothing is changed."
+		} else if st.Do == bkRestore {
+			title = "Stop the restore and close?"
+			text = "A backup is still being restored. " + mvIf(st.Erased, "The drive cannot be used yet. To finish it, restore the same backup to it again: what is already written is kept.") + mvIf(!st.Erased, "The drive has not been changed yet.")
+		}
+	case s.backup.doing != "":
+		title, text = "Not yet", s.backup.doing+" takes a moment. Close Drive Toolkit after that."
 	default:
 		return true
 	}
@@ -226,7 +237,7 @@ func (s *mvScreen) mayClose(refusal string) bool {
 
 // mvInstallBlock says why an update cannot be installed now.
 func mvInstallBlock(eng mvEngine, refusal string) error {
-	if refusal != "" || eng.Status().Running || eng.ShiftStatus().Running || eng.PartStatus().Running || eng.CleanStatus().Cleaning || eng.FilesStatus().changing() || eng.UnlockStatus().Acting || eng.SpeedStatus().Running {
+	if refusal != "" || eng.Status().Running || eng.ShiftStatus().Running || eng.PartStatus().Running || eng.CleanStatus().Cleaning || eng.FilesStatus().changing() || eng.UnlockStatus().Acting || eng.SpeedStatus().Running || eng.BackupStatus().Running {
 		return errors.New(screens.UpdBusy)
 	}
 	return nil

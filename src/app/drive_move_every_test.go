@@ -292,7 +292,7 @@ func (w *evWindow) settle() {
 			quiet.Reset(8 * time.Millisecond)
 			continue
 		case <-quiet.C:
-			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched {
+			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched && !w.s.backup.watched && !w.s.backup.opening {
 				w.u.Layout()
 				return
 			}

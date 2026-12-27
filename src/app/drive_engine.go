@@ -100,4 +100,19 @@ type mvEngine interface {
 	SpeedStatus() sdStatus
 	SpeedPast() []sdResult
 	SpeedForget(id string) error
+
+	// Backup saves a drive in one file, checks such a file or restores it to a
+	// drive (rules 1013 and 1014). BackupStop ends it early.
+	Backup(bkAsk) error
+	BackupStop()
+	BackupStatus() bkStatus
+	BackupInfo(path string) (bkInfo, error)
+	PickImage(title, at string, all bool) (string, error)
+
+	// Disk images that Windows shows as drives (rule 1015).
+	Images() ([]imImage, error)
+	ImageOpen(file string, change bool) (imImage, error)
+	ImageClose(imImage) error
+	ImageShow(letter string) error
+	ImageCreate(imNew) (imImage, error)
 }

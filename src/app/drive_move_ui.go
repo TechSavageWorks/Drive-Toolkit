@@ -35,6 +35,7 @@ const (
 	mvTabFiles
 	mvTabLive
 	mvTabUnlock
+	mvTabBackup
 )
 
 type mvScreen struct {
@@ -81,6 +82,7 @@ type mvScreen struct {
 	live     acScreen
 	lock     ulScreen
 	speed    sdScreen
+	backup   bkScreen
 	shell    *mvShell
 
 	head    *ui.Box
@@ -104,11 +106,12 @@ var mvRest = time.Sleep
 func newMoveScreen(eng mvEngine, grow screens.API) *mvScreen {
 	s := &mvScreen{eng: eng, grow: grow, chosen: -1, keep: -1}
 	s.part.do, s.live.disk = ptPick, -1
+	s.initBackup()
 	s.Post, s.Relay = func(f func()) { f() }, func() {}
 	s.Axis = ui.AxisColumn
 	s.StyleFn = func(x *ui.Ctx) ui.Style { return ui.Style{Background: x.Theme.BgToken} }
 	s.typed = ui.NewTextField("Size in GB", func(string) { s.resize(); s.render() })
-	s.tabs = ui.NewSegSwitch([]string{"Move Windows", "Partitions", "Health and speed", "Space", "Organize", "Activity", "Unlock"}, func(i int) {
+	s.tabs = ui.NewSegSwitch([]string{"Move Windows", "Partitions", "Health and speed", "Space", "Organize", "Activity", "Unlock", "Backup"}, func(i int) {
 		s.tab, s.say = i, ""
 		if h := &s.space; i == mvTabSpace && !h.clean.Cleaning && (len(h.volumes) == 0 || h.x == nil && !h.scan.Running) {
 			s.openSpace(false, false)
@@ -118,6 +121,9 @@ func newMoveScreen(eng mvEngine, grow screens.API) *mvScreen {
 		}
 		if i == mvTabUnlock {
 			s.watchLock()
+		}
+		if i == mvTabBackup {
+			s.openBackup()
 		}
 		s.render()
 	})
@@ -130,6 +136,10 @@ func newMoveScreen(eng mvEngine, grow screens.API) *mvScreen {
 		if s.tab == mvTabFiles {
 			s.files.st, s.files.links.spotFor = flStatus{}, ""
 			s.lookFiles()
+			return
+		}
+		if s.tab == mvTabBackup && s.backup.view == bkViewImages {
+			s.listImages()
 			return
 		}
 		s.read()
@@ -257,7 +267,7 @@ func (s *mvScreen) read() {
 }
 
 func (s *mvScreen) busy() bool {
-	return s.st.Running || s.shift.st.Running || s.part.st.Running || s.space.clean.Cleaning || s.files.st.changing() || s.speed.st.Running
+	return s.st.Running || s.shift.st.Running || s.part.st.Running || s.space.clean.Cleaning || s.files.st.changing() || s.speed.st.Running || s.backup.st.Running || s.backup.doing != ""
 }
 
 func (s *mvScreen) review() {
@@ -522,7 +532,8 @@ func (s *mvScreen) render() {
 		s.hold(s.refresh)
 	}
 	s.refresh.Text = "Refresh"
-	if s.tab == mvTabSpace && !s.space.sized && s.space.x == nil || s.tab != mvTabSpace && s.tab != mvTabFiles && s.facts == nil {
+	images := s.tab == mvTabBackup && s.backup.view == bkViewImages
+	if !images && (s.tab == mvTabSpace && !s.space.sized && s.space.x == nil || s.tab != mvTabSpace && s.tab != mvTabFiles && s.facts == nil) {
 		s.refresh.Text = "Read drives"
 	}
 	if s.reading {
@@ -543,6 +554,8 @@ func (s *mvScreen) render() {
 		kids, foot = s.activityPage()
 	} else if s.tab == mvTabUnlock {
 		kids, foot = s.unlockPage()
+	} else if s.tab == mvTabBackup {
+		kids, foot = s.backupPage()
 	} else {
 		if s.page != mvPageMoved {
 			s.stepper.Go(s.page)

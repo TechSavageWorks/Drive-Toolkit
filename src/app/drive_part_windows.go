@@ -42,7 +42,7 @@ func (m *mvWindows) Part(c ptChange) error {
 	j := &m.part
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.st.Running || m.Status().Running || m.ShiftStatus().Running {
+	if j.st.Running || m.Status().Running || m.ShiftStatus().Running || m.BackupStatus().Running {
 		return errors.New("Wait until the other work on the drives is finished")
 	}
 	if !m.app.beginCriticalOperation() {

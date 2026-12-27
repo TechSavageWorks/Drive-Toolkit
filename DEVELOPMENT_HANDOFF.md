@@ -30,7 +30,8 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 | Tests of what 0.8.17 brought, on real Windows: `TestMoveUnlockForReal`, `TestMoveSpeedForReal`, `TestMoveActivityForReal`, and the comparison with DiskSpd | the run after the release |
 | Screenshots of Unlock, the speed test and the Activity columns for the README | after 0.8.17 |
 | Take Drive Toolkit out of the old repository | a pull request there from `claude/project-thread-jqdojg`; it merges after the other program's 3.6.75 |
-| Ideas offered, not approved | a smaller target drive, an image backup with a rescue USB drive, startup repair, secure erase, BIOS to UEFI |
+| A rescue USB drive that restores the drive Windows runs from (approved 2026-12-26) | after image backup (rules 1013 to 1015), as a pull request of its own |
+| Ideas offered, not approved | a smaller target drive, startup repair, secure erase, BIOS to UEFI |
 
 ## Layout exceptions
 
@@ -39,6 +40,7 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 ## Known limits
 
 - UEFI and GPT system drives only. Moving Windows was done once on a real computer; moving partitions is tested on virtual disks only.
+- Backups: only drives with 512-byte sectors, and the restored drive must hold the partitions at their old size.
 - A power cut while Windows shrinks a partition is not tested.
 - Starting from a drive that was copied in a USB enclosure and then put inside is not covered by an automatic test.
 - The button test (`scripts/test_drive_toolkit_buttons.sh`) takes about 15 minutes, the checks on virtual disks about 25, a whole Windows move in a VM most of an hour.
