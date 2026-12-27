@@ -42,6 +42,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 <tr>
 <td width="33%" valign="top"><h3>📈 Live activity</h3>Shows which drive is busy now, which programs and files cause it, and why.</td>
 <td width="33%" valign="top"><h3>🔓 Unlock</h3>Shows which programs keep a file or folder in use, and closes them so that you can delete, rename or move it.</td>
+<td width="33%" valign="top"><h3>🧪 Full test</h3>Fills a drive, reads everything back, and finds drives that claim more room than they have.</td>
 </tr>
 </table>
 
@@ -63,9 +64,12 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 
 ### Health and space
 
-- **Drives are read only when you press a button.** Opening the app or a page, or picking a drive, reads nothing. After the press the drives show first; their health and what is on them follow, also when a drive has to wake up.
+- **Drives are read only when you press a button.** Opening the app or a page, or picking a drive, reads nothing, unless you turn on the background check. After the press the drives show first; their health and what is on them follow, also when a drive has to wake up.
 - **Speed test** measures large files and small pieces, reading and writing, with the tests other programs use too (SEQ1M Q8T1, RND4K Q1T1 and so on). It says whether the drive is as fast as its kind should be, and marks a number that something else may have changed. Before it starts it says how much it writes. The test file is removed afterwards, also after a crash. A test that only reads is there too.
 - **Read test** reads everything stored on a drive once and shows where it pauses, gets slow or cannot be read. Nothing is written.
+- **Full test** fills the free space of a drive, or as much as you choose, reads all of it back and compares it. It finds USB sticks and cards that claim more room than they have, places that do not keep data, and data that a bad cable changes. Your files are not touched, and the test files are removed afterwards, also after a crash. Only free space can be tested, so it says most on an empty drive.
+- **Health history** keeps what each drive says about itself every time **Condition** reads it. It shows what got worse in the last month, draws temperature, wear, errors and more over time, and saves everything as a table.
+- **Background check,** off until you turn it on under **Health history**: Windows starts Drive Toolkit every hour, every 6 hours or once a day, without a window and without administrator rights. It reads what the drives say about themselves and shows a message when one gets worse. Drives that sleep are left alone. Most USB drives and virtual drives give no report this way.
 - **Earlier results** are kept on this computer, so that you can compare drives, and one drive over time.
 - **Show all values** lists everything a drive reports about itself, with its firmware and connection.
 - **Drive health** is what the drive itself reports. Drives behind common ASMedia, Realtek and JMicron USB adapters are asked through the adapter. Others pass no report on, and then it says so. Not yet tested with a physical USB adapter.
@@ -130,6 +134,12 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Read test</b></summary><br><img src="docs/images/read-test.png" width="900" alt="The reading speed from the beginning to the end of a drive, with the place where it paused"></details>
 
+<details><summary><b>Full test of a drive</b></summary><br><img src="docs/images/full-test.png" width="900" alt="A drive that says it holds 119 GB but keeps only about 29 GB, with a map of the good and the overwritten parts"></details>
+
+<details><summary><b>Health history</b></summary><br><img src="docs/images/health-history.png" width="900" alt="A drive that is failing, with a graph of the bad places it replaced and a list of what got worse"></details>
+
+<details><summary><b>Background check</b></summary><br><img src="docs/images/background-check.png" width="900" alt="A temperature graph, and below it the choice to check the drives in the background, which is off"></details>
+
 <details><summary><b>What uses the space</b></summary><br><img src="docs/images/space.png" width="900" alt="A map of the largest folders on C:, each with its name and size"></details>
 
 <details><summary><b>A map with as many files as fit</b></summary><br><img src="docs/images/space-every-file.png" width="900" alt="The same map with the folders and files inside each main folder, one color for each"></details>
@@ -191,6 +201,8 @@ These are drawn by the app's own window on Windows, with example drives.
 - **Make a new partition:** click free room and press **New partition…**. On a new drive press **Set up this drive…** first.
 - **Move a partition:** click it and press **Move…**. **Pause** stops it safely. The partition can be used again once the move is finished.
 - **Start as administrator:** press **Restart as administrator** where it is offered, or in **Settings**. Tick **Always start as administrator** there to start that way every time; Windows still asks for your permission.
+- **Test a new USB stick or card:** open **Health and speed**, then **Full test**, pick the drive, tick the box and press **Start the test**. It can take hours. **Stop** ends it at any time and removes the test files.
+- **Be told when a drive gets worse:** open **Health and speed**, then **Health history**, and tick **Check the drives in the background and tell me when one gets worse**.
 - **See what fills a drive:** open **Space** and pick the drive. Click anything to see what it is; double-click a folder to open it. Right-click for more, such as **Show in Explorer**.
 - **Look through one folder:** on **Space**, press **Scan a folder…**. Network folders work too. The folder gets a card beside the drives.
 - **Go through the folders:** on **Space**, open **Folders**. The map beside the list shows the folder you pick. **Open levels…** opens the whole list so many levels deep.
@@ -213,6 +225,8 @@ Versions up to 0.8.15 look in the old place and find nothing new. Download the [
 | What | Where |
 | --- | --- |
 | Look, window size and place, start as administrator | `%LOCALAPPDATA%\Drive Toolkit\Settings` |
+| Health history, the background check and earlier tests | `health-history.json`, `health-watch.json` and `speed-tests.json` in the same folder |
+| The background check itself, when it is on | Windows' Task Scheduler, **Drive Toolkit health check** |
 | Earlier looks at a drive, for **What grew** | `%LOCALAPPDATA%\Drive Toolkit\Space` |
 | Log of everything the app did | `%LOCALAPPDATA%\Drive Toolkit\Logs\Drive Toolkit log.txt`, with a file for each piece of work in `Details` |
 | Log of updates | `%LOCALAPPDATA%\Drive Toolkit\Logs\Updates.log` |
@@ -224,6 +238,7 @@ Versions up to 0.8.15 look in the old place and find nothing new. Download the [
 - **A partition is missing after a crash during a move:** open Drive Toolkit. It shows the unfinished move and continues it. Do not create or format anything on that drive first.
 - **The copy of Windows stopped:** your Windows drive is not changed. Leave the new drive as it is and press **Continue**. Do not format it or change its partitions.
 - **The computer still starts from the old drive:** choose the new drive in the firmware's start menu, then press **Always start from this drive** in Drive Toolkit.
+- **The background check does not run after you deleted Drive Toolkit or moved it:** open it once from its new place. Before you delete Drive Toolkit for good, turn the background check off.
 - **BitLocker was on:** the copy is written without it. Turn it on again after you start from the new drive.
 
 ## Development

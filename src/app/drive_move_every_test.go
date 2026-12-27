@@ -224,6 +224,19 @@ func (e *evEngine) Recycle(path string) error {
 }
 func (e *evEngine) RecycleLater(path string) error { return e.did("delete later " + path) }
 
+func (e *evEngine) SetHealthWatch(hours int) error {
+	e.did(fmt.Sprint("background check ", hours))
+	if e.fail {
+		return errors.New("Windows refused")
+	}
+	return e.mvFakeEngine.SetHealthWatch(hours)
+}
+func (e *evEngine) HealthForget(key string) error {
+	e.did("forget health " + key)
+	return e.mvFakeEngine.HealthForget(key)
+}
+func (e *evEngine) HealthSeen() error { e.did("seen"); return e.mvFakeEngine.HealthSeen() }
+
 // evUpdates stands for the updater and the window that extends a drive;
 // nothing is downloaded, installed or changed.
 type evUpdates struct{ e *evEngine }
@@ -292,7 +305,7 @@ func (w *evWindow) settle() {
 			quiet.Reset(8 * time.Millisecond)
 			continue
 		case <-quiet.C:
-			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched {
+			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched && !w.s.speed.hh.changing {
 				w.u.Layout()
 				return
 			}
@@ -611,11 +624,13 @@ func TestMoveEveryButton(t *testing.T) {
 		make          func() *evEngine
 		read, limited bool
 	}{
-		"first opened":        {engine(ptTestFacts, nil), false, false},
-		"not administrator":   {engine(ptTestFacts, nil), false, true},
-		"an update":           {engine(ptTestFacts, func(e *evEngine) { e.update = true }), false, false},
-		"drives read":         {engine(ptTestFacts, nil), true, false},
-		"healthy and worn":    {engine(hpExampleFacts, nil), true, false},
+		"first opened":      {engine(ptTestFacts, nil), false, false},
+		"not administrator": {engine(ptTestFacts, nil), false, true},
+		"an update":         {engine(ptTestFacts, func(e *evEngine) { e.update = true }), false, false},
+		"drives read":       {engine(ptTestFacts, nil), true, false},
+		"healthy and worn": {engine(hpExampleFacts, func(e *evEngine) {
+			e.health, e.guard = hhExample(), hhWatch{Hours: 6, Alert: "Example Disk 4TB: it got worse."}
+		}), true, false},
 		"work fails":          {engine(ptTestFacts, func(e *evEngine) { e.fail = true }), true, false},
 		"work goes on":        {engine(ptTestFacts, func(e *evEngine) { e.runs = true }), true, false},
 		"an earlier copy":     {engine(mvCopiedFacts, nil), true, false},

@@ -73,6 +73,8 @@ func (s *mvScreen) work() []mvWork {
 		w := mvWork{mvTabHealth, "Testing the speed of a drive", s.speed.live(), st.Part}
 		if st.Result != nil && st.Result.Ask.Through {
 			w.title = "Reading a whole drive"
+		} else if st.Result != nil && st.Result.Ask.Full {
+			w.title = "Testing a whole drive"
 		}
 		out = append(out, w)
 	}
@@ -149,9 +151,7 @@ func (s *mvScreen) showWork(tab int) {
 		s.space.view = spViewClean
 	}
 	if tab == mvTabHealth && s.speed.st.Result != nil {
-		if s.speed.view = sdViewSpeed; s.speed.st.Result.Ask.Through {
-			s.speed.view = sdViewThrough
-		}
+		s.speed.view = sdViewOf[s.speed.st.Result.Ask.at()]
 	}
 	s.ended = mvEnded{}
 	s.tabs.Pick(tab)

@@ -44,6 +44,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--update-helper" {
 		os.Exit(runUpdateHelper(os.Args[2:]))
 	}
+	if len(os.Args) == 2 && os.Args[1] == hhWatchArg {
+		hhBackground()
+		return
+	}
 	// The copy that asked for this one closes first.
 	if pid := elevateWaitPID(os.Args[1:]); pid != 0 {
 		waitForProcessExit(pid, 60*time.Second)
@@ -234,6 +238,7 @@ func runDriveToolkit() error {
 	eng.record().note("Drive Toolkit %s opened %s.", appVersion, rights)
 	growSeen = eng.extended
 	go eng.speedSweep()
+	go eng.renewWatch()
 	var screen *mvScreen
 	api := mvGrowAPI{a, eng, func() { screen.Post(func() { screen.elevate(mvUpdateArg) }) }}
 	screen = newMoveScreen(eng, api)
