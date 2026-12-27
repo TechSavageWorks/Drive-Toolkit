@@ -88,6 +88,8 @@ type mvShell struct {
 	// First is the page to open with, Pending one where something waits to be
 	// finished; both count from 1, and 0 is none.
 	First, Pending int
+	// Unlock is the file or folder the copy before this one was about.
+	Unlock string
 
 	asked  bool // Windows is asking the person now
 	toast  *screens.Toaster
@@ -140,6 +142,8 @@ func (s *mvScreen) openSettings() {
 func (s *mvScreen) attach(h *mvShell) {
 	s.shell = h
 	s.space.opt.load(h.Prefs)
+	s.speed.load(h.Prefs)
+	h.Prefs.get(mvPrefActivity, &s.live.cols)
 	h.toast = screens.NewToaster(func() *ui.Ctx { return s.Ctx() })
 	h.Upd.Post = func(f func()) { s.Post(f) }
 	h.Upd.Relayout = func() { s.Relay() }
@@ -195,6 +199,9 @@ func (s *mvScreen) mayClose(refusal string) bool {
 	case s.eng.CleanStatus().Cleaning:
 		title, yes = "Stop the clean-up and close?", "Stop and close"
 		text = "Windows is still removing files. What is already removed stays removed."
+	case s.eng.SpeedStatus().Running:
+		title, yes = "Stop the test and close?", "Stop and close"
+		text = "A drive is still being tested. Your files are not touched, and the test file is removed."
 	default:
 		return true
 	}
@@ -219,7 +226,7 @@ func (s *mvScreen) mayClose(refusal string) bool {
 
 // mvInstallBlock says why an update cannot be installed now.
 func mvInstallBlock(eng mvEngine, refusal string) error {
-	if refusal != "" || eng.Status().Running || eng.ShiftStatus().Running || eng.PartStatus().Running || eng.CleanStatus().Cleaning || eng.FilesStatus().changing() {
+	if refusal != "" || eng.Status().Running || eng.ShiftStatus().Running || eng.PartStatus().Running || eng.CleanStatus().Cleaning || eng.FilesStatus().changing() || eng.UnlockStatus().Acting || eng.SpeedStatus().Running {
 		return errors.New(screens.UpdBusy)
 	}
 	return nil

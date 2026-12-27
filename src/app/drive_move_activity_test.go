@@ -6,8 +6,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	ui "serverinventory/src/app/nativeui"
@@ -222,18 +224,19 @@ func acExample() acView {
 		return out
 	}
 	flat := make([]float64, acKeep)
-	v := acView{Running: true, Names: true, Seconds: 60, Drives: []acDrive{
+	now := time.Date(2026, 12, 26, 20, 45, 12, 0, time.Local).Unix()
+	v := acView{Running: true, Names: true, Seconds: 60, Covers: acNow, Drives: []acDrive{
 		{Number: 0, Name: "Example NVMe 500 GB", Letters: []string{"C"}, Read: 214e6, Write: 38e6, Wait: 1.4, Past: wave(0.62, 0.2), Waits: flat},
 		{Number: 1, Name: "Example SSD 2 TB", Letters: []string{"D", "E"}, Read: 1.2e6, Write: 300e3, Past: wave(0.08, 0.06), Waits: flat},
 		{Number: 2, Name: "Example HDD 4 TB", Letters: []string{"F"}, Past: flat, Waits: flat},
 		{Number: 3, Name: "Example USB Drive", Letters: []string{"G"}, Write: 21e6, Wait: 120, Past: wave(0.95, 0.05), Waits: flat},
 	}}
 	v.Rows = []acRow{
-		{Key: "defender", Name: "Microsoft Defender", Path: `C:\ProgramData\Microsoft\Windows Defender\Platform\MsMpEng.exe`, Real: true, Why: acPrograms[0].why, Drives: []int{0, 1}, Read: 612 * growMiB, Share: 0.46, With: []string{`C:\Users\Alex\Downloads\setup.iso`, `C:\Program Files\Example\data.bin`}},
-		{Key: "copy", Name: "Windows Explorer", Path: `C:\Windows\explorer.exe`, Real: true, Why: "Writes Holiday 2026.mp4", Drives: []int{3}, Write: 104 * growMiB, Read: 0, Share: 0.31, With: []string{`G:\Holiday 2026.mp4`}},
-		{Key: "windows", Name: "Windows", Why: "Windows uses the drive as extra memory. Closing programs helps", Drives: []int{0}, Read: 18 * growMiB, Write: 90 * growMiB, Share: 0.14, With: []string{`C:\pagefile.sys`, `C:\$LogFile`}},
-		{Key: "chrome", Name: "Google Chrome", Path: `C:\Program Files\Google\Chrome\Application\chrome.exe`, Real: true, Why: "Keeps web pages and their data", Drives: []int{0}, Read: 2 * growMiB, Write: 11 * growMiB, Share: 0.06, With: []string{`C:\Users\Alex\AppData\Local\Google\Chrome\User Data\Default\History`}},
-		{Key: "update", Name: "Windows Update", Path: `C:\Windows\System32\svchost.exe`, Real: true, Why: acServices["wuauserv"], Drives: []int{0}, Read: growMiB, Write: 3 * growMiB, Share: 0.03, With: []string{`C:\Windows\SoftwareDistribution\DataStore\DataStore.edb`}},
+		{Key: "defender", Exe: "MsMpEng.exe", Maker: "Microsoft Corporation", Pids: []uint32{5120}, Count: 41200, Time: 16480000000, Last: now - 0, Name: "Microsoft Defender", Path: `C:\ProgramData\Microsoft\Windows Defender\Platform\MsMpEng.exe`, Real: true, Why: acPrograms[0].why, Drives: []int{0, 1}, Read: 612 * growMiB, Share: 0.46, With: []string{`C:\Users\Alex\Downloads\setup.iso`, `C:\Program Files\Example\data.bin`}},
+		{Key: "copy", Exe: "explorer.exe", Maker: "Microsoft Corporation", Pids: []uint32{8844}, Count: 104, Time: 3224000000, Last: now - 0, Name: "Windows Explorer", Path: `C:\Windows\explorer.exe`, Real: true, Why: "Writes Holiday 2026.mp4", Drives: []int{3}, Write: 104 * growMiB, Read: 0, Share: 0.31, With: []string{`G:\Holiday 2026.mp4`}},
+		{Key: "windows", Exe: "", Maker: "", Pids: []uint32{4}, Count: 2900, Time: 2320000000, Last: now - 1, Name: "Windows", Why: "Windows uses the drive as extra memory. Closing programs helps", Drives: []int{0}, Read: 18 * growMiB, Write: 90 * growMiB, Share: 0.14, With: []string{`C:\pagefile.sys`, `C:\$LogFile`}},
+		{Key: "chrome", Exe: "chrome.exe", Maker: "Google LLC", Pids: []uint32{3312, 9120, 9344, 10240, 11812}, Count: 380, Time: 456000000, Last: now - 0, Name: "Google Chrome", Path: `C:\Program Files\Google\Chrome\Application\chrome.exe`, Real: true, Why: "Keeps web pages and their data", Drives: []int{0}, Read: 2 * growMiB, Write: 11 * growMiB, Share: 0.06, With: []string{`C:\Users\Alex\AppData\Local\Google\Chrome\User Data\Default\History`}},
+		{Key: "update", Exe: "wuaueng.dll", Maker: "Microsoft Corporation", Pids: []uint32{2216}, Count: 61, Time: 122000000, Last: now - 4, Name: "Windows Update", Path: `C:\Windows\System32\wuaueng.dll`, Real: true, Why: acServices["wuauserv"], Drives: []int{0}, Read: growMiB, Write: 3 * growMiB, Share: 0.03, With: []string{`C:\Windows\SoftwareDistribution\DataStore\DataStore.edb`}},
 	}
 	v.Lead = map[int]acLead{0: {v.Rows[0].Name, v.Rows[0].Why, 0.71}, 3: {"Windows Explorer", "Writes Holiday 2026.mp4", 0.98}}
 	return v
@@ -279,7 +282,7 @@ func TestMoveWindowActivity(t *testing.T) {
 		{`D:\VMs\Test server.vhdx`, "Virtual Machine Worker Process", 1, acUse{Read: 9 * growMiB, Write: 12 * growMiB}, 0.05},
 		{`C:\$LogFile`, "Windows", 0, acUse{Write: 2 * growMiB}, 0.01},
 	} {
-		files.Rows = append(files.Rows, acRow{Key: f.path, Name: acFileName(f.path), Path: f.path, Real: true, Why: acWhyFile(f.path, f.by, f.u), Drives: []int{f.disk}, Read: f.u.Read, Write: f.u.Write, Share: f.share, With: []string{f.by}})
+		files.Rows = append(files.Rows, acRow{Key: f.path, Count: 240, Time: 3e8, Pids: []uint32{5120}, Name: acFileName(f.path), Path: f.path, Real: true, Why: acWhyFile(f.path, f.by, f.u), Drives: []int{f.disk}, Read: f.u.Read, Write: f.u.Write, Share: f.share, With: []string{f.by}})
 	}
 	h.order = nil
 	m.s.showActivity(files)
@@ -345,5 +348,188 @@ func TestMoveActivityHeadline(t *testing.T) {
 	}
 	if a, _ := acHeadline(v, -1); a != "All drives are resting" {
 		t.Fatal(a)
+	}
+}
+
+// What the columns beside the first ones say.
+func TestMoveActivityMoreColumns(t *testing.T) {
+	tr := newACTrack()
+	now := int64(1000)
+	tr.clock = func() int64 { return now }
+	a := acTold{tr}
+	a.process(900, "chrome.exe")
+	a.process(901, "chrome.exe")
+	for pid, path := range map[uint32]string{900: `C:\Old\chrome.exe`, 901: `C:\Apps\Chrome\chrome.exe`} {
+		p := tr.progs[tr.pids[pid]]
+		p.Path, p.Name, p.Maker = path, "Google Chrome", "Google LLC"
+	}
+	a.name(1, `C:\a\one.db`, 0, false)
+	a.name(2, `C:\b\two.db`, 0, false)
+	a.disk(0, 900, 1, 1000, 1, false)
+	a.disk(0, 901, 2, 3000, 4, true)
+	a.disk(0, 901, 2, 3000, 4, true)
+	tr.tick()
+	now = 1007
+	a.disk(0, 900, 1, 1000, 1, false)
+	tr.tick()
+	// The process that did most speaks for the program, every time.
+	for i := 0; i < 20; i++ {
+		rows, _ := tr.rows(acAsk{Disk: -1, Span: acSpanAll})
+		r := rows[0]
+		if len(rows) != 1 || r.Path != `C:\Apps\Chrome\chrome.exe` || r.Exe != "chrome.exe" || r.Maker != "Google LLC" || r.most() != `C:\b\two.db` {
+			t.Fatalf("%+v", rows)
+		}
+		if r.Count != 4 || r.wait() != 2.5 || r.Last != 1007 || fmt.Sprint(r.Pids) != "[900 901]" {
+			t.Fatalf("%+v", r)
+		}
+	}
+	files, _ := tr.rows(acAsk{Disk: -1, Files: true, Span: acSpanAll})
+	if files[0].Path != `C:\b\two.db` || files[0].Last != 1000 || fmt.Sprint(files[0].Pids) != "[901]" || files[0].Exe != "" {
+		t.Fatalf("%+v", files)
+	}
+	if v := tr.view(acAsk{Disk: -1}); v.Covers != 2 {
+		t.Fatal(v.Covers)
+	}
+	h := &acScreen{view: acView{Covers: 5}}
+	if a, b, c := h.rate(50e6), h.rate(100), h.rate(0); a != "10 MB/s" || b != "< 1 KB/s" || c != "" {
+		t.Fatal(a, b, c)
+	}
+	if got := acPids([]uint32{4, 5, 6, 7, 8}); got != "4, 5, 6 and 2 more" {
+		t.Fatal(got)
+	}
+	for _, c := range []struct{ path, want string }{{`C:\a\b.txt`, `C:\a`}, {`C:\b.txt`, `C:\`}, {"Many small files", ""}, {`Snapshot\a\b`, `Snapshot\a`}, {"", ""}} {
+		if got := acFolder(c.path); got != c.want {
+			t.Fatalf("%q: %q", c.path, got)
+		}
+	}
+	const long = `C:\Program Files\Google\Chrome\Application\chrome.exe`
+	for room, want := range map[int]string{60: long, 48: `C:\Program Files\Google\…\Application\chrome.exe`, 41: `C:\Program Files\…\Application\chrome.exe`, 31: `C:\Program Files\…\chrome.exe`, 20: `C:\…\chrome.exe`, 5: `…\chrome.exe`} {
+		if got := acPathFits(long, func(s string) bool { return len([]rune(s)) <= room }); got != want {
+			t.Errorf("%d: %q, not %q", room, got, want)
+		}
+	}
+}
+
+// Two drives with one volume have the same letter.
+func TestMoveActivityOneVolumeOnTwoDrives(t *testing.T) {
+	tr := newACTrack()
+	tr.drives = []*acDrive{{Number: 0, Letters: []string{"C"}}, {Number: 3, Letters: []string{"H"}}, {Number: 5, Letters: []string{"H"}}, {Number: 7}, {Number: 8}}
+	v := tr.view(acAsk{Disk: -1})
+	got := ""
+	for _, d := range v.Drives {
+		got += fmt.Sprintf("%d:%d/%d ", d.Number, d.Part, d.Parts)
+	}
+	if got != "0:0/0 3:1/2 5:2/2 7:0/0 8:0/0 " {
+		t.Fatal(got)
+	}
+	h := &acScreen{view: v}
+	if on := h.onDrives(&acRow{Drives: []int{0, 3, 5}}); on != "C:, H:" {
+		t.Fatal(on)
+	}
+}
+
+func TestMoveWindowActivityColumns(t *testing.T) {
+	x := acExample()
+	x.Drives[2].Letters, x.Drives[3].Letters = []string{"H"}, []string{"H"}
+	x.Drives[3].Name = x.Drives[2].Name
+	acParts(x.Drives)
+	e := &mvFakeEngine{facts: hpExampleFacts(), watch: x}
+	m := mvOpen(t, e)
+	m.s.tabs.Pick(mvTabLive)
+	m.press("Start watching")
+	h := &m.s.live
+	m.until("the numbers", func() bool { return len(h.view.Rows) > 0 && h.list != nil })
+	shown := func() string {
+		var out []string
+		for _, c := range h.list.Columns {
+			if !c.Hidden {
+				out = append(out, c.Key)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	const usual = "name share read write drive folder why"
+	if shown() != usual {
+		t.Fatal(shown())
+	}
+	if text := h.list.RowText("defender"); !strings.Contains(text, `C:\ProgramData\Microsoft\Windows Defender\Platform`) {
+		t.Fatal(text)
+	}
+	m.shot("12-activity-usual")
+	wide := ui.Size{W: 1500, H: 720}
+	m.u.Resize(wide)
+	nativeuitest.Render(t, m.u, wide, "12-activity-usual-1500")
+	m.u.Resize(ui.Size{W: 980, H: 720})
+
+	tick := func(name string) {
+		t.Helper()
+		var box *ui.Checkbox
+		for _, o := range m.u.Overlays() {
+			mvWalk(o.Widget, func(w ui.Widget) {
+				if c, ok := w.(*ui.Checkbox); ok && c.Text == name {
+					box = c
+				}
+			})
+		}
+		if box == nil {
+			t.Fatalf("no choice %q", name)
+		}
+		box.Checked = !box.Checked
+		box.OnChange(box.Checked)
+	}
+	m.press("Columns…")
+	m.shot("12-activity-choose")
+	list := h.list
+	list.SortKey = "write"
+	tick("Written")
+	tick("Process ID")
+	if h.list != list || shown() != "name share read drive folder pid why" || list.SortKey != "share" {
+		t.Fatal(shown(), list.SortKey)
+	}
+	// It is there again at the next start, and files have their own.
+	again := newMoveScreen(e, nil)
+	m.s.shell.Prefs = mvLoadPrefs(filepath.Dir(m.s.shell.Prefs.path))
+	m.s.shell.Prefs.get(mvPrefActivity, &again.live.cols)
+	if c := again.live.cols.of(false); !c.shows(false, "pid") || c.shows(false, "write") {
+		t.Fatalf("%+v", again.live.cols)
+	}
+	if c := again.live.cols.of(true); !c.shows(true, "write") || c.shows(true, "pid") || c.shows(true, "file") {
+		t.Fatalf("%+v", again.live.cols)
+	}
+	// A width stays until the columns are others.
+	(acWidths{m.s, false}).SetListWidths(map[string]float64{"Program": 300})
+	if h.cols.Programs.Widths["Program"] != 300 || !strings.Contains(string(m.s.shell.Prefs.all[mvPrefActivity]), "300") {
+		t.Fatal("the width is lost")
+	}
+	for _, k := range acColumns {
+		if k.For&acForPrograms != 0 && !h.cols.Programs.shows(false, k.Key) {
+			tick(k.Name)
+		}
+	}
+	if h.cols.Programs.Widths != nil || len(strings.Fields(shown())) != 17 {
+		t.Fatal(h.cols.Programs, shown())
+	}
+	if text := h.list.RowText("chrome"); !strings.Contains(text, "3312, 9120, 9344 and 2 more") || !strings.Contains(text, "Google LLC") || !strings.Contains(text, "1.2 ms") || !strings.Contains(text, "8:45:12 PM") || !strings.Contains(text, `Default\History`) {
+		t.Fatal(text)
+	}
+	for len(m.u.Overlays()) > 0 {
+		m.u.CloseOverlay(m.u.Overlays()[0])
+	}
+	all := ui.Size{W: 2300, H: 720}
+	m.u.Resize(all)
+	nativeuitest.Render(t, m.u, all, "12-activity-all")
+	m.u.Resize(ui.Size{W: 980, H: 720})
+	m.shot("12-activity-all-980")
+	for _, k := range acColumns {
+		h.cols.Programs.set(false, k.Key, false)
+	}
+	m.s.showColumns()
+	if shown() != "name" {
+		t.Fatal(shown())
+	}
+	h.cols.Programs = acChoice{}
+	m.s.showColumns()
+	if shown() != usual {
+		t.Fatal(shown())
 	}
 }

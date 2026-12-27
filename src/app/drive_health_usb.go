@@ -91,8 +91,13 @@ func hpThrough(kind int, ask hpAskFunc) (hpCheck, bool) {
 	default:
 		return hpEmpty(), false
 	}
-	data := ask(hpSMART(0xD0))
-	return hpSATA(data, hpOver(data, ask(hpSMART(0xD1))))
+	data, limits := ask(hpSMART(0xD0)), ask(hpSMART(0xD1))
+	check, ok := hpSATA(data, hpOver(data, limits))
+	if ok {
+		check.Limits = limits
+		hpIdentity(&check, ask(hpAsk{CDB: []byte{0x85, 4 << 1, 0x0E, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0xEC, 0}}))
+	}
+	return check, ok
 }
 
 // hpJMicronLog takes three steps: hand the adapter the NVMe command, take the

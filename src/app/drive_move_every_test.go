@@ -189,6 +189,41 @@ func (e *evEngine) PickFile(string, string) (string, error) {
 	return `D:\Media\Beach.mp4`, nil
 }
 
+func (e *evEngine) PickBusy(string, string) (string, error) {
+	e.did("pick a file in use")
+	return `D:\Media\Beach.mp4`, nil
+}
+func (e *evEngine) UnlockLook(path string) error {
+	if len(e.holds) == 0 {
+		e.holds = ulExample()
+	}
+	e.did("look who uses " + path)
+	return e.mvFakeEngine.UnlockLook(path)
+}
+func (e *evEngine) UnlockClose(keys []string) error {
+	e.did(fmt.Sprint("close ", keys))
+	if e.fail {
+		return errors.New("It is no longer open")
+	}
+	return e.mvFakeEngine.UnlockClose(keys)
+}
+func (e *evEngine) UnlockEnd(key string) error {
+	e.did("end " + key)
+	return e.mvFakeEngine.UnlockEnd(key)
+}
+func (e *evEngine) UnlockAgain(key string) error {
+	e.did("start again " + key)
+	return e.mvFakeEngine.UnlockAgain(key)
+}
+func (e *evEngine) Recycle(path string) error {
+	e.did("delete " + path)
+	if e.fail {
+		return errors.New("A program is still using it")
+	}
+	return nil
+}
+func (e *evEngine) RecycleLater(path string) error { return e.did("delete later " + path) }
+
 // evUpdates stands for the updater and the window that extends a drive;
 // nothing is downloaded, installed or changed.
 type evUpdates struct{ e *evEngine }
@@ -257,7 +292,7 @@ func (w *evWindow) settle() {
 			quiet.Reset(8 * time.Millisecond)
 			continue
 		case <-quiet.C:
-			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched {
+			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched && !w.s.lock.st.Running && !w.s.lock.st.Acting && !w.s.lock.busy && !w.s.speed.watched {
 				w.u.Layout()
 				return
 			}
@@ -417,7 +452,7 @@ func (w *evWindow) controls() []evControl {
 					})
 				}
 			}
-		case *acCards, *mvLayout, *spDeep, *spTree, *spRings, *spBars:
+		case *acCards, *sdGrid, *sdGraph, *mvLayout, *spDeep, *spTree, *spRings, *spBars:
 			for i, part := range []float64{.03, .2, .5, .8} {
 				part := part
 				press := func(button int) {

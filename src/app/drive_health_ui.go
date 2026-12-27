@@ -71,6 +71,7 @@ func (s *mvScreen) healthPage() []ui.Widget {
 	}
 	page := []ui.Widget{mvText("What each drive says about its own condition. Nothing on the drives is changed.", 13, ui.WeightNormal, ui.ToneMuted)}
 	for _, d := range s.facts.Disks {
+		d := d
 		h := hpEmpty()
 		word := hpWords[h.Level]
 		asking := s.reading && d.Check == nil
@@ -85,6 +86,9 @@ func (s *mvScreen) healthPage() []ui.Widget {
 		name.Grow, name.Shrink = 1, true
 		card := mvCard(ui.HBox(8, name, mvIcon(word.icon, word.tone), ui.Text(word.text, 13, ui.WeightSemibold, word.tone)),
 			mvText(mvDriveLine(d), 12.5, ui.WeightNormal, ui.ToneMuted))
+		if line := hpAboutLine(h.About); line != "" {
+			card.Children = append(card.Children, mvText(line, 12.5, ui.WeightNormal, ui.ToneMuted))
+		}
 		if holds := mvHolds(d); holds != "Empty" {
 			card.Children = append(card.Children, mvText("On it: "+holds, 12.5, ui.WeightNormal, ui.ToneMuted))
 		}
@@ -92,6 +96,10 @@ func (s *mvScreen) healthPage() []ui.Widget {
 			card.Children = append(card.Children, ui.Notice(word.icon, strings.Join(h.Why, " "), word.tone))
 		}
 		if row := hpFigures(h); len(row.Children) > 0 {
+			if rows := hpValues(h); len(rows) > 0 {
+				all := ui.SecondaryButton("Show all values", "", func() { s.showValues(d, h) })
+				row.Children = append(row.Children, all)
+			}
 			card.Children = append(card.Children, row)
 		} else if h.Level == hpUnknown && !asking {
 			why := "This drive gives no report. That is normal for virtual drives."

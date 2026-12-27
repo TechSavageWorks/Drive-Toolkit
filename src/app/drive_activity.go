@@ -35,10 +35,14 @@ type acUse struct {
 	Read, Write int64
 	Time        int64 // what the drive needed for it, in nanoseconds
 	Count       int64
+	Last        int64 // the second it was last used, as Unix counts
 }
 
 func (u *acUse) add(o acUse) {
 	u.Read, u.Write, u.Time, u.Count = u.Read+o.Read, u.Write+o.Write, u.Time+o.Time, u.Count+o.Count
+	if o.Last > u.Last {
+		u.Last = o.Last
+	}
 }
 
 type acKey struct {
@@ -53,6 +57,7 @@ type acProg struct {
 	Image    string // "chrome.exe"
 	Path     string
 	Name     string // "Google Chrome"
+	Maker    string // "Google LLC"
 	Services []string
 	Why      string // what its services are for, where that is known
 	asked    bool   // Windows was asked for the rest
@@ -111,6 +116,8 @@ type acDrive struct {
 	Past    []float64 // how busy it was, the newest last
 	Waits   []float64
 	Gone    bool
+	Part    int // of the Parts drives that hold one volume together, from 1
+	Parts   int
 }
 
 // place is where a drive stands among the others: by its first letter, and
@@ -139,12 +146,13 @@ type acTrack struct {
 	began   time.Time
 	ticks   int
 	place   func(string) string // turns Windows' name of a file into a path
+	clock   func() int64
 }
 
 func newACTrack() *acTrack {
 	return &acTrack{files: make([]string, acFirst), ids: map[string]int32{}, names: map[uint64]acName{}, writers: map[uint64]int32{},
 		pids: map[uint32]int32{}, threads: map[uint32]uint32{}, now: map[acKey]*acUse{}, all: map[acKey]*acUse{},
-		began: time.Now(), place: func(s string) string { return s }}
+		began: time.Now(), place: func(s string) string { return s }, clock: func() int64 { return time.Now().Unix() }}
 }
 
 func (t *acTrack) intern(path string) int32 {
@@ -275,7 +283,9 @@ func (t *acTrack) changed(thread uint32, key uint64) {
 
 // tick closes the current second.
 func (t *acTrack) tick() {
+	now := t.clock()
 	for k, u := range t.now {
+		u.Last = now
 		sum := t.all[k]
 		if sum == nil {
 			sum = &acUse{}
@@ -402,6 +412,10 @@ type acRow struct {
 	Why         string
 	Drives      []int
 	Read, Write int64
+	Count, Time int64    // requests, and what the drives needed for them
+	Last        int64    // when it was last used, as Unix counts
+	Exe, Maker  string   // of a program
+	Pids        []uint32 // the processes, lowest first
 	Share       float64  // of the time the shown drives worked
 	With        []string // the files of a program, or the programs of a file
 	Real        bool     // Path can be shown in Explorer
@@ -413,6 +427,7 @@ type acView struct {
 	Missed  bool // Windows could not report everything
 	Error   string
 	Seconds int
+	Covers  int // the seconds the rows are about
 	Drives  []acDrive
 	Rows    []acRow
 	Total   acUse
@@ -425,17 +440,26 @@ type acLead struct {
 	Share     float64
 }
 
-func (t *acTrack) sum(span int) map[acKey]*acUse {
-	if span == acSpanAll {
-		return t.all
-	}
+// covers is how many seconds a span has so far.
+func (t *acTrack) covers(span int) int {
 	n := acKeep
-	if span == acSpanNow {
+	switch span {
+	case acSpanAll:
+		return t.ticks
+	case acSpanNow:
 		n = acNow
 	}
 	if n > len(t.past) {
 		n = len(t.past)
 	}
+	return n
+}
+
+func (t *acTrack) sum(span int) map[acKey]*acUse {
+	if span == acSpanAll {
+		return t.all
+	}
+	n := t.covers(span)
 	out := map[acKey]*acUse{}
 	for _, second := range t.past[len(t.past)-n:] {
 		for k, u := range second {
@@ -450,10 +474,25 @@ func (t *acTrack) sum(span int) map[acKey]*acUse {
 
 type acGroup struct {
 	name, path string
-	image, why string
 	use        acUse
 	drives     map[int]bool
 	with       map[string]int64
+	progs      map[int32]int64 // and the time of each
+}
+
+// lead is the process that did most, of those that ask is true for. It speaks
+// for its group, so that the row says the same every second.
+func (g *acGroup) lead(progs []*acProg, ask func(p *acProg) bool) *acProg {
+	best := int32(-1)
+	for i, n := range g.progs {
+		if ask(progs[i]) && (best < 0 || n > g.progs[best] || n == g.progs[best] && i < best) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return &acProg{}
+	}
+	return progs[best]
 }
 
 // rows puts together what belongs to one program, or to one file.
@@ -489,22 +528,23 @@ func (t *acTrack) rows(ask acAsk) ([]acRow, acUse) {
 		}
 		g := groups[key]
 		if g == nil {
-			g = &acGroup{name: who, path: prog.Path, image: prog.Image, why: prog.Why, drives: map[int]bool{}, with: map[string]int64{}}
+			g = &acGroup{name: who, drives: map[int]bool{}, with: map[string]int64{}, progs: map[int32]int64{}}
 			if ask.Files {
-				g.name, g.path, g.image = file, file, ""
+				g.name, g.path = file, file
 			}
 			groups[key] = g
-		}
-		if g.path == "" && !ask.Files {
-			g.path = prog.Path
 		}
 		g.use.add(*u)
 		g.drives[int(k.Disk)] = true
 		g.with[other] += u.Time + 1
+		g.progs[k.Prog] += u.Time + 1
 	}
 	out := make([]acRow, 0, len(groups))
 	for key, g := range groups {
-		r := acRow{Key: key, Name: g.name, Path: g.path, Read: g.use.Read, Write: g.use.Write, Real: len(g.path) > 3 && g.path[1] == ':'}
+		if !ask.Files {
+			g.path = g.lead(t.progs, func(p *acProg) bool { return p.Path != "" }).Path
+		}
+		r := acRow{Key: key, Name: g.name, Path: g.path, Read: g.use.Read, Write: g.use.Write, Count: g.use.Count, Time: g.use.Time, Last: g.use.Last, Real: len(g.path) > 3 && g.path[1] == ':'}
 		if total.Time > 0 {
 			r.Share = float64(g.use.Time) / float64(total.Time)
 		}
@@ -512,6 +552,14 @@ func (t *acTrack) rows(ask acAsk) ([]acRow, acUse) {
 			r.Drives = append(r.Drives, d)
 		}
 		sort.Ints(r.Drives)
+		seen := map[uint32]bool{}
+		for i := range g.progs {
+			if p := t.progs[i].pid; !seen[p] {
+				seen[p] = true
+				r.Pids = append(r.Pids, p)
+			}
+		}
+		sort.Slice(r.Pids, func(a, b int) bool { return r.Pids[a] < r.Pids[b] })
 		for w := range g.with {
 			r.With = append(r.With, w)
 		}
@@ -531,7 +579,13 @@ func (t *acTrack) rows(ask acAsk) ([]acRow, acUse) {
 			}
 			r.Why = acWhyFile(g.path, r.With[0], g.use)
 		} else {
-			r.Why = acWhyProgram(g.image, g.name, g.why, r.With[0], g.use)
+			image := g.lead(t.progs, func(p *acProg) bool { return p.Image != "" }).Image
+			why := g.lead(t.progs, func(p *acProg) bool { return p.Why != "" }).Why
+			r.Why = acWhyProgram(image, g.name, why, r.With[0], g.use)
+			r.Maker = g.lead(t.progs, func(p *acProg) bool { return p.Maker != "" }).Maker
+			if r.Exe = acFileName(g.path); r.Exe == "" {
+				r.Exe = image
+			}
 		}
 		out = append(out, r)
 	}
@@ -564,7 +618,9 @@ func (t *acTrack) view(ask acAsk) acView {
 		sort.Strings(v.Drives[i].Letters)
 	}
 	sort.SliceStable(v.Drives, func(a, b int) bool { return v.Drives[a].place() < v.Drives[b].place() })
+	acParts(v.Drives)
 	v.Rows, v.Total = t.rows(ask)
+	v.Covers = t.covers(ask.Span)
 	return v
 }
 

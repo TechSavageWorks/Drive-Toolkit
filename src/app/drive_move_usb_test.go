@@ -31,6 +31,8 @@ func TestMoveUSBHealthOnlyAsks(t *testing.T) {
 		string(jm(0x80)): {}, string(jm(0x82)): log, string(jm(0x8F)): append([]byte("NVME"), make([]byte, 508)...),
 		string([]byte{0x85, 8, 0x0E, 0, 0xD0, 0, 1, 0, 0, 0, 0x4F, 0, 0xC2, 0, 0xB0, 0}): smart,
 		string([]byte{0x85, 8, 0x0E, 0, 0xD1, 0, 1, 0, 0, 0, 0x4F, 0, 0xC2, 0, 0xB0, 0}): make([]byte, 512),
+		// IDENTIFY DEVICE: the drive's name, firmware and features.
+		string([]byte{0x85, 8, 0x0E, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0xEC, 0}): make([]byte, 512),
 	}
 	for kind := hpNoBridge; kind <= hpJMicronBoth; kind++ {
 		for _, sata := range []bool{false, true} {

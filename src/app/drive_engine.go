@@ -79,4 +79,25 @@ type mvEngine interface {
 	WatchStart() error
 	WatchStop()
 	Watch(acAsk) acView
+
+	// The unlocker (rule 1001): UnlockLook finds who uses a file or folder,
+	// UnlockClose asks programs to close, UnlockEnd ends one, UnlockAgain
+	// starts a service that was stopped.
+	UnlockLook(path string) error
+	UnlockStop()
+	UnlockStatus() ulStatus
+	UnlockClose(keys []string) error
+	UnlockEnd(key string) error
+	UnlockAgain(key string) error
+	PickBusy(title, at string) (string, error)
+	Recycle(path string) error
+	RecycleLater(path string) error
+
+	// SpeedStart begins the speed test or the read test (rules 1002 and 1003),
+	// SpeedStop ends it early. Earlier results are kept until SpeedForget.
+	SpeedStart(sdAsk) error
+	SpeedStop()
+	SpeedStatus() sdStatus
+	SpeedPast() []sdResult
+	SpeedForget(id string) error
 }

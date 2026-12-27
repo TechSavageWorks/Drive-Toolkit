@@ -21,6 +21,7 @@ type acScreen struct {
 	watched  bool
 	disk     int // -1 for all
 	files    bool
+	cols     acChoices
 	span     int
 	sel      string
 	list     *ui.List
@@ -218,7 +219,10 @@ func (s *mvScreen) activityPage() (page, foot []ui.Widget) {
 	if h.disk >= 0 {
 		bar.Children = append(bar.Children, ui.NewLinkButton("Show all drives", func() { h.disk = -1; s.reask() }))
 	}
+	columns := ui.SecondaryButton("Columns…", "customize", s.chooseColumns)
+	columns.Tooltip = "Choose what the list shows"
 	page = append(page, bar)
+	bar.Children = append(bar.Children, columns)
 	if v.Missed {
 		page = append(page, mvText("There was more going on than Windows could report, so some numbers are too low.", 12.5, ui.WeightNormal, ui.ToneWarn))
 	}
@@ -240,7 +244,9 @@ func (h *acScreen) onDrives(r *acRow) string {
 	for i := range h.view.Drives { // in the order of the cards
 		for _, n := range r.Drives {
 			if d := &h.view.Drives[i]; d.Number == n {
-				out = append(out, d.title())
+				if t := d.title(); len(out) == 0 || out[len(out)-1] != t { // one volume on two drives
+					out = append(out, t)
+				}
 			}
 		}
 	}
@@ -253,26 +259,7 @@ func (s *mvScreen) activityList() *ui.List {
 		h.list.Selected = h.sel
 		return h.list
 	}
-	name, first := "Program", 190.0
-	if h.files {
-		name, first = "File", 220
-	}
-	l := ui.NewList([]*ui.ListColumn{
-		{Key: "name", Title: name, Width: first, Weight: ui.WeightSemibold, Text: func(k string) string { return h.row(k).Name },
-			Less: func(a, b string) bool { return strings.ToLower(h.row(a).Name) < strings.ToLower(h.row(b).Name) }},
-		{Key: "share", Title: "Share of the work", Width: 130, Paint: func(x *ui.Ctx, c ui.Canvas, k string, r ui.Rect) {
-			const room = 38
-			spShare(x, c, ui.Rect{X: r.X, Y: r.Y, W: r.W - room, H: r.H}, h.row(k).Share, x.Theme.Primary)
-			f, text := x.Theme.SansFont(12, ui.WeightNormal), acPercent(h.row(k).Share)
-			ui.TextCentered(c, f, x.Theme.Ink, r.Right()-c.MeasureText(f, text).W, r, text)
-		}, Less: func(a, b string) bool { return h.order[a] > h.order[b] }},
-		{Key: "read", Title: "Read", Width: 78, Right: true, Text: func(k string) string { return acAmount(h.row(k).Read) },
-			Less: func(a, b string) bool { return h.row(a).Read < h.row(b).Read }},
-		{Key: "write", Title: "Written", Width: 78, Right: true, Text: func(k string) string { return acAmount(h.row(k).Write) },
-			Less: func(a, b string) bool { return h.row(a).Write < h.row(b).Write }},
-		{Key: "drive", Title: "Drive", Width: 78, Text: func(k string) string { return h.onDrives(h.row(k)) }},
-		{Key: "why", Title: "Why", Width: 330, Text: func(k string) string { return h.row(k).Why }},
-	}, nil)
+	l := ui.NewList(s.activityColumns(h.files), nil)
 	l.Rows = func() []string {
 		out := make([]string, len(h.view.Rows))
 		for i := range h.view.Rows {
@@ -280,7 +267,7 @@ func (s *mvScreen) activityList() *ui.List {
 		}
 		return out
 	}
-	l.RowH, l.Squeeze = 28, 0.6
+	l.RowH, l.Squeeze, l.Memory = 28, 0.6, acWidths{s, h.files}
 	l.SortKey, l.SortDesc, l.SortFixed = "share", true, true
 	l.Empty = "Nothing uses the drives now."
 	l.OnSelect = func(k string) { h.sel, h.selected = k, *h.row(k); s.render() }
@@ -290,23 +277,19 @@ func (s *mvScreen) activityList() *ui.List {
 		ui.OpenRowMenu(s.Ctx(), p, s.activityMenu(h.selected), nil)
 	}
 	h.list, h.ofFiles = l, h.files
+	s.showColumns()
 	return l
-}
-
-func acAmount(n int64) string {
-	if n == 0 {
-		return ""
-	}
-	return spSize(n)
 }
 
 func (s *mvScreen) activityMenu(r acRow) []ui.MenuItem {
 	var out []ui.MenuItem
 	if r.Real {
 		out = append(out, ui.MenuItem{Text: "Show in Explorer", Icon: "external", Action: func() { s.showUsed(r) }},
+			ui.MenuItem{Text: "Find what uses it", Icon: "search", Action: func() { s.unlock(r.Path) }},
 			ui.MenuItem{Text: "Copy path", Icon: "copy", Action: func() { ui.CopyNotice(s.Ctx(), r.Path, "Path") }})
 	}
-	return append(out, ui.MenuItem{Text: "Copy name", Icon: "copy", Action: func() { ui.CopyNotice(s.Ctx(), r.Name, "Name") }})
+	return append(out, ui.MenuItem{Text: "Copy name", Icon: "copy", Action: func() { ui.CopyNotice(s.Ctx(), r.Name, "Name") }},
+		ui.MenuItem{Divider: true}, ui.MenuItem{Text: "Columns…", Icon: "customize", Action: s.chooseColumns})
 }
 
 func (s *mvScreen) showUsed(r acRow) {
@@ -333,6 +316,8 @@ func (s *mvScreen) activityFoot() []ui.Widget {
 		name.Text = r.Name
 		if h.files && r.Path != "" {
 			name.Text = r.Path
+		} else if r.Real {
+			name.Text += "  ·  " + r.Path
 		}
 		name.Tooltip = name.Text
 		why.Text = r.Why + "."
@@ -447,6 +432,9 @@ func (g *acCards) Event(x *ui.Ctx, e *ui.Event) bool {
 
 func (d *acDrive) about() string {
 	out := []string{vmNonEmpty(d.Name, d.title()), fmt.Sprintf("Drive %d in Windows", d.Number)}
+	if d.Parts > 1 {
+		out = append(out, fmt.Sprintf("%s is on %d drives together; this is one of them", d.title(), d.Parts))
+	}
 	if d.Wait > 0 {
 		out = append(out, fmt.Sprintf("%.1f ms for each request", d.Wait))
 	}
@@ -506,7 +494,12 @@ func (g *acCards) Paint(x *ui.Ctx, c ui.Canvas) {
 		}
 		bw := c.MeasureText(bold, big).W
 		c.Text(bold, t.Ink, right-bw, r.Y+9, big)
-		c.Text(bold, t.Ink, left, r.Y+9, ui.TextFits(c, bold, d.title(), right-left-bw-8))
+		title := ui.TextFits(c, bold, d.title(), right-left-bw-8)
+		c.Text(bold, t.Ink, left, r.Y+9, title)
+		if d.Parts > 1 { // two cards with one letter
+			at := left + c.MeasureText(bold, title).W + 8
+			c.Text(small, t.Muted, at, r.Y+11, ui.TextFits(c, small, fmt.Sprintf("drive %d of %d", d.Part, d.Parts), right-bw-8-at))
+		}
 		sw := c.MeasureText(small, state).W
 		c.Text(small, tone, right-sw, r.Y+30, state)
 		c.Text(small, t.Muted, left, r.Y+30, ui.TextFits(c, small, d.Name, right-left-sw-8))

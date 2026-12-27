@@ -115,6 +115,16 @@ func TestMoveActivityForReal(t *testing.T) {
 	if mine == nil || mine.Read < int64(20*len(block)) || mine.Write < int64(len(block)) || !strings.EqualFold(mine.Path, me) {
 		t.Fatalf("this program: %+v", mine)
 	}
+	if ago := time.Now().Unix() - mine.Last; mine.Count < 20 || mine.Time <= 0 || ago < 0 || ago > 60 || !strings.EqualFold(mine.Exe, filepath.Base(me)) || len(mine.Pids) != 1 || mine.Pids[0] != uint32(os.Getpid()) || !strings.EqualFold(acFolder(first.Path), dir) || programs.Covers < 3 {
+		t.Fatalf("the columns of this program: %+v, %d", mine, programs.Covers)
+	}
+	system := filepath.Join(os.Getenv("SystemRoot"), "System32")
+	if got := acServiceFile("EventLog"); !strings.EqualFold(got, filepath.Join(system, "wevtsvc.dll")) {
+		t.Fatalf("the file of a service: %q", got)
+	}
+	if got := acVersionText(filepath.Join(system, "svchost.exe"), "CompanyName"); got != "Microsoft Corporation" {
+		t.Fatalf("the maker of a program: %q", got)
+	}
 	on := false
 	for _, d := range v.Drives {
 		on = on || strings.Contains(strings.Join(d.Letters, " "), letter) && d.Name != ""

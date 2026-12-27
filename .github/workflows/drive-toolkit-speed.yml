@@ -1,0 +1,57 @@
+name: Drive Toolkit speed test against DiskSpd
+# Drive Toolkit's own numbers beside those of Microsoft's DiskSpd, on the same
+# file with the same settings in turns (rule 1002). DiskSpd is only used here,
+# never shipped. Runs when the measuring part or the comparison changed.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: [src/app/drive_speed_io_windows.go, src/app/drive_move_speed_windows_test.go, .github/workflows/drive-toolkit-speed.yml]
+permissions:
+  contents: read
+concurrency:
+  group: drive-toolkit-speed-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.20.14'
+          cache-dependency-path: shared/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the test program and get DiskSpd
+        shell: powershell
+        run: |
+          npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
+          python .\scripts\build_drive_toolkit.py --tests
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          $ProgressPreference='SilentlyContinue'
+          Invoke-WebRequest -UseBasicParsing https://github.com/microsoft/diskspd/releases/latest/download/DiskSpd.zip -OutFile build\DiskSpd.zip
+          Expand-Archive build\DiskSpd.zip build\DiskSpd
+          $file='build\DiskSpd\amd64\diskspd.exe'
+          $signature=Get-AuthenticodeSignature $file
+          if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation'){throw "DiskSpd is not signed by Microsoft: $($signature.Status)"}
+          "DiskSpd $((Get-Item $file).VersionInfo.ProductVersion), SHA-256 $((Get-FileHash $file).Hash)"
+          Get-PhysicalDisk | Format-Table DeviceId,FriendlyName,BusType,MediaType,Size -AutoSize
+          Get-Volume | Format-Table DriveLetter,FileSystem,Size,SizeRemaining -AutoSize
+      - name: The tests on the system drive, and what they leave behind
+        shell: powershell
+        run: |
+          $env:DRIVE_TOOLKIT_SPACE='1'
+          & .\build\drive-toolkit.test.exe '-test.run=TestMoveSpeedForReal' '-test.v' '-test.timeout=10m'
+          exit $LASTEXITCODE
+      - name: Side by side
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          $env:DRIVE_TOOLKIT_DISKSPD="$pwd\build\DiskSpd\amd64\diskspd.exe"; $env:DRIVE_TOOLKIT_SPEED_IN=$env:RUNNER_TEMP; $env:DRIVE_TOOLKIT_ROUNDS='7'
+          & .\build\drive-toolkit.test.exe '-test.run=TestMoveSpeedAgainstDiskSpd' '-test.v' '-test.timeout=30m'
+          exit $LASTEXITCODE
