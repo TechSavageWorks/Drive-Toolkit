@@ -87,6 +87,14 @@ jobs:
           npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
           python .\scripts\build_drive_toolkit.py --tests
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - name: Restart Explorer, with a desktop that has fewer rights
+        shell: powershell
+        run: |
+          foreach($how in 'as it is','plain'){
+            $env:DRIVE_TOOLKIT_DESKTOP=$how
+            & .\build\drive-toolkit.test.exe '-test.run=TestMoveUnlockDesktopForReal' '-test.v' '-test.timeout=5m'
+            if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          }
       - name: Window and plan checks
         run: |
           go test -C build/tree -tags drivetoolkit ./src/app -run TestMove
@@ -101,7 +109,7 @@ jobs:
             go test -C build/tree -count=1 -tags drivetoolkit ./src/app -run TestMoveWin
             if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           }
-          foreach($file in 'pictures\0-start','pictures\0-start-space','pictures\10-map-rest','pictures\1-chosen','pictures\2-review','pictures\7-partitions','pictures\8-mac','pictures\8-new','pictures\8-shrink','pictures\8-delete','pictures\toolkit-settings-light','pictures1\3-copy','pictures\toolkit-update-dark','pictures\8-health','pictures\8-health-values','pictures\12-speed','pictures\12-speed-result','pictures\12-speed-read','pictures\12-speed-earlier','pictures\9-space-map','pictures\9-space-folder','pictures\0-plain-partitions','pictures1\9-space-rings','pictures\9-space-folders','pictures\9-space-files','pictures\9-space-types','pictures\9-space-grew','pictures\9-clean','pictures\9-sort','pictures\9-move','pictures\9-rename-both','pictures\10-map-all','pictures\10-move','pictures\10-create','pictures\10-links','pictures1\10-moved','pictures\10-aim','pictures\11-activity-picked','pictures\11-activity-files','pictures1\11-activity','pictures\11-activity-plain','pictures\12-unlock-start','pictures\12-unlock','pictures1\12-unlock','pictures\12-unlock-end','pictures\12-unlock-free','pictures\12-unlock-renamed'){
+          foreach($file in 'pictures\0-start','pictures\0-start-space','pictures\10-map-rest','pictures\1-chosen','pictures\2-review','pictures\7-partitions','pictures\8-mac','pictures\8-new','pictures\8-shrink','pictures\8-delete','pictures\toolkit-settings-light','pictures1\3-copy','pictures\toolkit-update-dark','pictures\8-health','pictures\8-health-values','pictures\12-speed','pictures\12-speed-result','pictures\12-speed-read','pictures\12-speed-earlier','pictures\9-space-map','pictures\9-space-folder','pictures\0-plain-partitions','pictures1\9-space-rings','pictures\9-space-folders','pictures\9-space-files','pictures\9-space-types','pictures\9-space-grew','pictures\9-clean','pictures\9-sort','pictures\9-move','pictures\9-rename-both','pictures\10-map-all','pictures\10-move','pictures\10-create','pictures\10-links','pictures1\10-moved','pictures\10-aim','pictures\11-activity-picked','pictures\11-activity-files','pictures1\11-activity','pictures\11-activity-plain','pictures\12-unlock-start','pictures\12-unlock','pictures1\12-unlock','pictures\12-unlock-end','pictures\12-unlock-desktop','pictures\12-unlock-free','pictures\12-unlock-renamed'){
             'PICTURE '+(Split-Path $file -Leaf)+' '+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\build\$file.png"))
           }
       - name: Open the window without administrator rights

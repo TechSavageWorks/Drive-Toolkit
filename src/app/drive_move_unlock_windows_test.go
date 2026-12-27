@@ -8,11 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -289,41 +292,185 @@ func TestMoveUnlockForReal(t *testing.T) {
 	}
 }
 
-// TestMoveUnlockDesktopForReal restarts Explorer. It needs someone signed in
-// at the desktop of a throwaway machine.
+// TestMoveUnlockDesktopForReal restarts Explorer, also from a program with
+// administrator rights while the desktop runs without them. It needs someone
+// signed in at the desktop of a throwaway machine. With DRIVE_TOOLKIT_DESKTOP
+// set to "plain" it first gives the desktop fewer rights than this test has.
 func TestMoveUnlockDesktopForReal(t *testing.T) {
-	if os.Getenv("DRIVE_TOOLKIT_DESKTOP") == "" {
+	how := os.Getenv("DRIVE_TOOLKIT_DESKTOP")
+	if how == "" {
 		t.Skip("needs the desktop of a throwaway machine")
 	}
-	explorers := func() (out []uint32) {
-		for pid, e := range ulProcesses() {
-			if strings.EqualFold(e.image, "explorer.exe") {
-				out = append(out, pid)
+	shown := func(not uint32) (pid uint32) {
+		t.Helper()
+		for end := time.Now().Add(60 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+			if pid = ulDesktop(); pid != 0 && pid != not {
+				return pid
 			}
 		}
-		return out
+		t.Fatal("no desktop is shown")
+		return 0
 	}
-	before := explorers()
-	if len(before) == 0 {
-		t.Fatal("no Explorer runs")
+	// What a process may do: whether it is elevated, and its integrity level.
+	rights := func(pid uint32) string {
+		t.Helper()
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer windows.CloseHandle(h)
+		var token windows.Token
+		if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &token); err != nil {
+			t.Fatal(err)
+		}
+		defer token.Close()
+		level, size := make([]uint64, 16), uint32(0)
+		if err := windows.GetTokenInformation(token, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&level[0])), 128, &size); err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint("elevated ", token.IsElevated(), ", level ", (*windows.Tokenmandatorylabel)(unsafe.Pointer(&level[0])).Label.Sid)
 	}
 	sys := ulWindowsSystem{}
-	p, ok := sys.Who(before[0])
-	if !ok || p.Kind != ulExplorer || !p.canAsk() || p.canEnd() {
-		t.Fatalf("%+v", p)
+	old := shown(0)
+	restart := func(p ulProgram) (bool, error) { return ulNewDesktop(sys, p) }
+	if how == "plain" {
+		away := ulPlainDesktop(t)
+		// The Restart Manager may refuse to close the desktop of another
+		// person, so only what comes before and after that is tested here.
+		restart = func(ulProgram) (bool, error) {
+			if err := ulKeepRights(); err != nil {
+				return false, err
+			}
+			if err := away(); err != nil {
+				return false, err
+			}
+			began := time.Now()
+			err := ulStartDesktop()
+			t.Log("started in", time.Since(began))
+			return false, err
+		}
+		time.Sleep(3 * time.Second)
+		old = shown(0)
 	}
-	began := time.Now()
-	if err := sys.Stop(context.Background(), p); err != nil {
-		t.Error("restart:", err)
+	mine, before := rights(uint32(os.Getpid())), rights(old)
+	t.Log("this test:", mine, "| the desktop:", before)
+	if how == "plain" && mine == before {
+		t.Fatal("the desktop has the rights of this test, so this proves nothing")
 	}
-	t.Log("it took", time.Since(began))
-	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
-		if now := explorers(); len(now) > 0 && !sys.Alive(p.Procs[0]) {
-			t.Log("before", before, "now", now)
-			return
+	for round := 1; round <= 2; round++ {
+		p, ok := sys.Who(old)
+		if !ok || p.Kind != ulExplorer || !p.canAsk() || p.canEnd() {
+			t.Fatalf("%+v", p)
+		}
+		began := time.Now()
+		byItself, err := restart(p)
+		if err != nil {
+			t.Fatal("restart:", err)
+		}
+		now := shown(old)
+		t.Logf("round %d: %d became %d after %v, by Windows itself: %v, %s", round, old, now, time.Since(began), byItself, rights(now))
+		if got := rights(now); got != before {
+			t.Errorf("the desktop had %s and has %s", before, got)
+		}
+		if how != "plain" && time.Since(began) > 10*time.Second {
+			t.Error("it took too long")
+		}
+		time.Sleep(3 * time.Second)
+		if old = shown(0); !sys.Alive(ulProc{PID: old}) {
+			t.Fatal("it went away again")
 		}
 	}
-	t.Fatal("Explorer did not come back; now", explorers())
+}
+
+// ulPlainDesktop gives the desktop to a person who is no administrator, and
+// at the end gives it back to the one of this test again. A token of an administrator with
+// rights taken away is not enough: the desktop still came up with all of them.
+func ulPlainDesktop(t *testing.T) (away func() error) {
+	t.Helper()
+	// away closes Explorer in a way after which Windows does not start its
+	// own: the Restart Manager's, or the one of its hidden menu.
+	away = func() error {
+		tray := windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowW")
+		class, _ := windows.UTF16PtrFromString("Shell_TrayWnd")
+		for _, how := range []string{"Restart Manager", "menu"} {
+			p, ok := (ulWindowsSystem{}).Who(ulDesktop())
+			if !ok {
+				return nil
+			}
+			if how == "menu" {
+				w, _, _ := tray.Call(uintptr(unsafe.Pointer(class)), 0)
+				ulPost.Call(w, 0x5B4, 0, 0)
+			} else if session, err := ulSession(p); err == nil {
+				r, _, _ := ulShutdown.Call(uintptr(session), 0, 0)
+				ulFinish.Call(uintptr(session))
+				t.Log("closed by the Restart Manager:", r)
+			}
+			now := ulDesktop()
+			for end := time.Now().Add(15 * time.Second); now != 0 && time.Now().Before(end); now = ulDesktop() {
+				time.Sleep(time.Second)
+			}
+			time.Sleep(3 * time.Second) // whether Windows starts its own
+			now = ulDesktop()
+			t.Logf("%s: the desktop was %d and is %d", how, p.Procs[0].PID, now)
+			if now == 0 {
+				return nil
+			}
+		}
+		return fmt.Errorf("Windows starts its own desktop again")
+	}
+	const user = "dtplain"
+	password := fmt.Sprintf("Dt!%010d", time.Now().UnixNano()/100%1e10) // at most 14 characters, or net.exe asks
+	if out, err := exec.Command("net.exe", "user", user, password, "/add").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	windir := os.Getenv("SystemRoot")
+	t.Cleanup(func() {
+		defer exec.Command("net.exe", "user", user, "/delete").Run()
+		var mine, again windows.Token
+		if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY, &mine); err != nil {
+			t.Error(err)
+			return
+		}
+		defer mine.Close()
+		if err := windows.DuplicateTokenEx(mine, 0xF01FF, nil, windows.SecurityImpersonation, windows.TokenPrimary, &again); err != nil {
+			t.Error(err)
+			return
+		}
+		defer again.Close()
+		if err := away(); err != nil {
+			t.Error(err)
+		} else if err := ulRunAs(again, windir+`\explorer.exe`, windir); err != nil || !ulDesktopIn(60*time.Second, nil) {
+			t.Error("the desktop of before did not come back:", err)
+		}
+	})
+	if err := away(); err != nil {
+		t.Fatal(err)
+	}
+	var keep []*uint16
+	text := func(s string) uintptr {
+		p, err := windows.UTF16PtrFromString(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keep = append(keep, p)
+		return uintptr(unsafe.Pointer(p))
+	}
+	start := windows.StartupInfo{}
+	start.Cb = uint32(unsafe.Sizeof(start))
+	var made windows.ProcessInformation
+	ok, _, err := windows.NewLazySystemDLL("advapi32.dll").NewProc("CreateProcessWithLogonW").Call(text(user), text("."), text(password), 1, // with a profile
+		text(windir+`\explorer.exe`), 0, 0, 0, text(windir), uintptr(unsafe.Pointer(&start)), uintptr(unsafe.Pointer(&made)))
+	runtime.KeepAlive(keep)
+	if ok == 0 {
+		t.Fatal("Explorer of another person:", err)
+	}
+	windows.CloseHandle(made.Thread)
+	windows.CloseHandle(made.Process)
+	if !ulDesktopIn(120*time.Second, nil) {
+		t.Fatal("the desktop of a person without administrator rights did not open")
+	}
+	time.Sleep(30 * time.Second) // the first start of a new person
+	return away
 }
 
 // TestMoveUnlockLaterForReal has two parts with a restart between them.
