@@ -78,6 +78,16 @@ func (s *mvScreen) work() []mvWork {
 		}
 		out = append(out, w)
 	}
+	if st := s.backup.st; st.Running {
+		w := mvWork{mvTabBackup, st.title(), st.words(), st.part()}
+		if w.note == "" {
+			w.note, w.part = st.names()[st.Step], -1
+		}
+		out = append(out, w)
+	}
+	if h := &s.backup; h.doing != "" {
+		out = append(out, mvWork{mvTabBackup, h.doing, "", -1})
+	}
 	return out
 }
 
@@ -153,6 +163,11 @@ func (s *mvScreen) showWork(tab int) {
 	if tab == mvTabHealth && s.speed.st.Result != nil {
 		s.speed.view = sdViewOf[s.speed.st.Result.Ask.at()]
 	}
+	if h := &s.backup; tab == mvTabBackup {
+		if h.view = bkViewSave; h.doing != "" {
+			h.view = bkViewImages
+		}
+	}
 	s.ended = mvEnded{}
 	s.tabs.Pick(tab)
 }
@@ -178,7 +193,7 @@ func (s *mvScreen) hold(b *ui.Button) {
 	}
 	what := "the work on the drives"
 	if w := s.work(); len(w) > 0 {
-		what = map[int]string{mvTabMove: "the copy of Windows", mvTabParts: "the change to a partition", mvTabSpace: "the clean-up", mvTabFiles: "the work on your files", mvTabHealth: "the test of a drive"}[w[0].tab]
+		what = map[int]string{mvTabMove: "the copy of Windows", mvTabParts: "the change to a partition", mvTabSpace: "the clean-up", mvTabFiles: "the work on your files", mvTabHealth: "the test of a drive", mvTabBackup: "the work on a backup or disk image"}[w[0].tab]
 	}
 	b.Disabled, b.Tooltip = true, "Wait until "+what+" is finished"
 }

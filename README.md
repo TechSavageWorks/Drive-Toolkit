@@ -44,6 +44,11 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 <td width="33%" valign="top"><h3>🔓 Unlock</h3>Shows which programs keep a file or folder in use, and closes them so that you can delete, rename or move it.</td>
 <td width="33%" valign="top"><h3>🔁 Copy and sync</h3>Keeps a second folder up to date. Every copy is read back and compared.</td>
 </tr>
+<tr>
+<td width="33%" valign="top"><h3>🗄️ Back up a drive</h3>Saves a whole drive in one file while you keep working.</td>
+<td width="33%" valign="top"><h3>♻️ Restore</h3>Puts a backup back on a drive, or lets you copy single files out of it.</td>
+<td width="33%" valign="top"><h3>💿 Disk images</h3>Opens ISO, VHD and VHDX files as drives, and makes new ones.</td>
+</tr>
 </table>
 
 ### Move Windows
@@ -101,6 +106,15 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **Then delete, rename or move it.** Deleting uses the recycle bin, and renaming and moving can be undone.
 - **Delete at the next restart…** when a program cannot be closed. This is for good and needs administrator rights.
 - **Protected:** programs that Windows needs, virus protection, and the files and folders of Windows. Programs of other people can only be closed with administrator rights.
+
+### Backup
+
+- **A whole drive in one file:** Windows, programs, settings and files. Only what is in use is saved, the drive is only read, and you can keep working. The finished file is read back and compared.
+- **Get single files out:** a backup is a normal VHDX file. Double-click it, or open it under **Disk images**, and copy what you need.
+- **Restore** it to any drive that is large enough, except the one Windows runs from. The backup is checked before anything is erased, and everything written is read back. A restore that was interrupted goes on where it stopped.
+- **A restored Windows** is prepared to start from an NVMe or a SATA drive. While the drive it came from is still connected, the restored one stays offline, because Windows cannot use both.
+- **Disk images:** open an ISO, VHD or VHDX file as a drive, for reading only unless you tick **Allow changes**. Make an empty VHDX or VHD file that works like a drive of its own.
+- **Not protected by BitLocker:** a backup can be read by anyone who has the file, also when the drive uses BitLocker.
 
 ### Organize
 
@@ -168,6 +182,12 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Copying, in the dark look</b></summary><br><img src="docs/images/copy-dark.png" width="900" alt="The copy with its progress and steps in the dark look"></details>
 
+<details><summary><b>Back up a drive</b></summary><br><img src="docs/images/backup.png" width="900" alt="The drive to back up with its partitions, and the folder and name of the file"></details>
+
+<details><summary><b>Restore a backup</b></summary><br><img src="docs/images/restore.png" width="900" alt="The backup with its date and partitions, and the drives it can be restored to"></details>
+
+<details><summary><b>Disk images</b></summary><br><img src="docs/images/disk-images.png" width="900" alt="An ISO file and a VHDX file open as drives, each with buttons to show its files and close it"></details>
+
 <details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look, the entries for Explorer and the update page"></details>
 
 ## Download
@@ -206,6 +226,9 @@ These are drawn by the app's own window on Windows, with example drives.
 - **Change a partition:** open **Partitions**, click it in the drawing and choose what to do at the bottom, such as **Extend…**, **Shrink…** or **Format…**.
 - **Make a new partition:** click free room and press **New partition…**. On a new drive press **Set up this drive…** first.
 - **Move a partition:** click it and press **Move…**. **Pause** stops it safely. The partition can be used again once the move is finished.
+- **Back up a drive:** open **Backup**, click the drive, choose a folder on another drive and press **Back up**.
+- **Restore a drive:** open **Backup**, then **Restore a backup**, and choose the file. Click the drive to restore to, check its name and serial number, tick the box and press **Erase and restore**.
+- **Open an ISO file:** open **Backup**, then **Disk images**, and press **Open a disk image…**. **Close** takes the drive away again and keeps the file.
 - **Start as administrator:** press **Restart as administrator** where it is offered, or in **Settings**. Tick **Always start as administrator** there to start that way every time; Windows still asks for your permission.
 - **Test a new USB stick or card:** open **Health and speed**, then **Full test**, pick the drive, tick the box and press **Start the test**. It can take hours. **Stop** ends it at any time and removes the test files.
 - **Be told when a drive gets worse:** open **Health and speed**, then **Health history**, and tick **Check the drives in the background and tell me when one gets worse**.
@@ -250,6 +273,7 @@ Versions up to 0.8.15 look in the old place and find nothing new. Download the [
 - **The copy of Windows stopped:** your Windows drive is not changed. Leave the new drive as it is and press **Continue**. Do not format it or change its partitions.
 - **The computer still starts from the old drive:** choose the new drive in the firmware's start menu, then press **Always start from this drive** in Drive Toolkit.
 - **The background check does not run after you deleted Drive Toolkit or moved it:** open it once from its new place. Before you delete Drive Toolkit for good, turn the background check off.
+- **A restore stopped:** restore the same backup to the same drive again. What is already written is kept.
 - **BitLocker was on:** the copy is written without it. Turn it on again after you start from the new drive.
 
 ## Development

@@ -6,8 +6,11 @@
 # With -Drives it instead gives the VM drives that must be left alone, and
 # runs Test-DriveToolkitDrives.ps1 in it: Windows refuses to make dynamic
 # drives of mounted disk files, but not of a VM's own.
+# With -Backup it backs the running Windows up to a file, restores that to the
+# larger disk and starts the computer from it alone (rule 1014).
 param(
     [switch]$Drives,
+    [switch]$Backup,
     [string]$Program = '.\build\Drive-Toolkit.exe',
     [string]$Tests = '.\build\drive-toolkit.test.exe',
     [string]$Work = 'D:\drive-toolkit-vm',
@@ -257,6 +260,53 @@ try {
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Lab\Test-Drives.ps1 -TestBinary C:\Lab\drive-toolkit.test.exe 2>&1 | Out-String -Width 400
         } @([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Test-DriveToolkitDrives.ps1')))
         Check 'Drives that must be left alone' ($text -match '(?m)^All drives checked') $text
+        # The VM is removed below either way.
+        if ($script:problems) { exit 1 }
+        Say 'Everything passed'
+        return
+    }
+    if ($Backup) {
+        $store = Join-Path $Work 'store.vhdx'
+        $null = New-VHD -Path $store -SizeBytes 60GB -Dynamic
+        Add-VMHardDiskDrive -VMName $vm -ControllerType SCSI -ControllerNumber 0 -ControllerLocation 3 -Path $store
+        Start-Sleep 10
+        Guest {
+            $ErrorActionPreference = 'Stop'
+            $disk = Get-Disk | Where-Object { $_.Size -eq 60GB }
+            Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+            $null = New-Partition -DiskNumber $disk.Number -UseMaximumSize -DriveLetter S | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'Store' -Confirm:$false
+            $null = New-Item -ItemType Directory C:\Fill -Force
+            $random = New-Object Random 11
+            for ($i = 0; $i -lt 40; $i++) {
+                $data = New-Object byte[] (1MB * $random.Next(1, 30))
+                $random.NextBytes($data)
+                [IO.File]::WriteAllBytes("C:\Fill\file$i.bin", $data)
+            }
+        }
+        $files = @(Get-GuestHashes)
+        Say "Backing Windows up and restoring it; $($files.Count) files hashed"
+        $text = Guest {
+            $env:DRIVE_TOOLKIT_VM_TARGET = [string](Get-Disk | Where-Object { $_.Size -eq 120GB }).Number
+            $env:DRIVE_TOOLKIT_FOLDER = 'S:\'
+            $ErrorActionPreference = 'Continue'
+            & C:\Lab\drive-toolkit.test.exe '-test.v' '-test.run' '^TestMoveBackupWholeWindows$' '-test.timeout' '60m' 2>&1 | Out-String
+        }
+        $restored = $text -match '(?m)^--- PASS: TestMoveBackupWholeWindows'
+        Check 'Windows was backed up and restored' $restored $text
+        if (-not $restored) { throw 'The restore failed' }
+        Stop-Guest
+        Get-VMHardDiskDrive -VMName $vm | Where-Object { $_.Path -in $old, $new } | Remove-VMHardDiskDrive
+        Add-VMHardDiskDrive -VMName $vm -ControllerType SCSI -ControllerNumber 0 -ControllerLocation 0 -Path $new
+        Set-VMFirmware -VMName $vm -FirstBootDevice (Get-VMHardDiskDrive -VMName $vm -ControllerNumber 0 -ControllerLocation 0)
+        Start-VM $vm
+        try { Wait-Guest 15 } catch { Save-Screen 'restored-no-start'; throw }
+        $now = Read-Guest
+        Check 'The restored Windows starts alone' (@($now.Disks | Where-Object { $_ -match ' 120 GB boot=True' }).Count -eq 1 -and $now.PageFile -like 'E:*' -and $now.Recovery -match 'harddisk') $now
+        Save-Screen 'restored'
+        $other = @(Compare-Object $files @(Get-GuestHashes))
+        Check 'Its files are the same' ($other.Count -eq 0) ($other | Select-Object -First 10)
+        $scan = Guest { $o = chkdsk.exe C: /scan; "exit $LASTEXITCODE"; $o | Select-Object -Last 12 }
+        Check 'chkdsk' ($scan[0] -eq 'exit 0') $scan
         # The VM is removed below either way.
         if ($script:problems) { exit 1 }
         Say 'Everything passed'

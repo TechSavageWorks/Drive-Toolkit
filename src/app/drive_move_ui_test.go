@@ -17,6 +17,12 @@ import (
 )
 
 type mvFakeEngine struct {
+	save    bkStatus
+	saves   []bkAsk
+	image   string // what is picked
+	images  []imImage
+	created *imNew
+
 	speed  sdStatus
 	tried  []sdAsk
 	tested []sdResult

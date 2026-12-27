@@ -29,7 +29,7 @@ func (p *mvPrefs) alwaysAdmin() bool {
 func mvTabFrom(args []string) int {
 	for i := 0; i+1 < len(args); i++ {
 		if args[i] == mvTabArg {
-			if n, err := strconv.Atoi(args[i+1]); err == nil && n >= mvTabMove && n <= mvTabUnlock {
+			if n, err := strconv.Atoi(args[i+1]); err == nil && n >= mvTabMove && n <= mvTabBackup {
 				return n
 			}
 		}
@@ -37,7 +37,9 @@ func mvTabFrom(args []string) int {
 	return -1
 }
 
-func mvNeedsAdmin(tab int) bool { return tab == mvTabMove || tab == mvTabParts || tab == mvTabHealth }
+func mvNeedsAdmin(tab int) bool {
+	return tab == mvTabMove || tab == mvTabParts || tab == mvTabHealth || tab == mvTabBackup
+}
 
 // elevate opens the app again as administrator, on the same page, and closes
 // this copy. After No at Windows' question this one stays open.
@@ -87,6 +89,7 @@ func (s *mvScreen) adminPage() []ui.Widget {
 		mvTabMove:   "Moving Windows needs administrator rights",
 		mvTabParts:  "Working with partitions needs administrator rights",
 		mvTabHealth: "Reading the health of drives needs administrator rights",
+		mvTabBackup: "Backing up drives and opening disk images needs administrator rights",
 		mvTabSpace:  "Cleaning up Windows needs administrator rights",
 	}[s.tab]
 	text := "Windows asks for your permission, and Drive Toolkit opens again on this page."
