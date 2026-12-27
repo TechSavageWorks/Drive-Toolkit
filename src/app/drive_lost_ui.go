@@ -264,7 +264,7 @@ func (s *mvScreen) lostFiles() (page, foot []ui.Widget) {
 		}
 		page = append(page, note, row)
 	}
-	up := ui.SecondaryButton("Up", "", func() { h.folder = x.nodes[h.folder].Up; s.render() })
+	up := ui.SecondaryButton("Up", "", func() { h.folder, s.say = x.nodes[h.folder].Up, ""; s.render() })
 	up.Disabled = h.folder == x.root
 	where := mvText(strings.TrimSuffix(x.path(h.folder), `\`), 14, ui.WeightBold, ui.ToneText)
 	where.Grow, where.Shrink = 1, true
@@ -351,10 +351,17 @@ func (s *mvScreen) lostList(x *spIndex) ui.Widget {
 		l.Empty = "What was in this folder cannot be found anymore."
 	}
 	l.OnOpen = func(k string) {
-		if x.has(at(k), spDir) {
+		switch s.say = ""; {
+		case x.has(at(k), spDir):
 			h.folder = at(k)
-			s.render()
+		case l.Checks:
+			l.Checked[k] = !l.Checked[k]
+			l.OnChecked()
+			return
+		default:
+			s.say, s.sayTone = x.name(at(k))+" comes with its folder, which is ticked.", ui.ToneMuted
 		}
+		s.render()
 	}
 	box := ui.VBox(8, l)
 	if h.lostUnder(x) {
