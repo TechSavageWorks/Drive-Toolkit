@@ -154,6 +154,12 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Copying, in the dark look</b></summary><br><img src="docs/images/copy-dark.png" width="900" alt="The copy with its progress and steps in the dark look"></details>
 
+<details><summary><b>Back up a drive</b></summary><br><img src="docs/images/backup.png" width="900" alt="The drive to back up with its partitions, and the folder and name of the file"></details>
+
+<details><summary><b>Restore a backup</b></summary><br><img src="docs/images/restore.png" width="900" alt="The backup with its date and partitions, and the drives it can be restored to"></details>
+
+<details><summary><b>Disk images</b></summary><br><img src="docs/images/disk-images.png" width="900" alt="An ISO file and a VHDX file open as drives, each with buttons to show its files and close it"></details>
+
 <details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look and the update page"></details>
 
 ## Download

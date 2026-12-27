@@ -23,7 +23,7 @@ const (
 	imAccessChange = 0x00020000 // VIRTUAL_DISK_ACCESS_ATTACH_RW
 	imStays        = 0x00000004 // ATTACH_VIRTUAL_DISK_FLAG_PERMANENT_LIFETIME
 	imReadOnly     = 0x00000004 // DEPENDENT_DISK_FLAG_READ_ONLY
-	imDiskHandle   = 0x00000002 // GET_STORAGE_DEPENDENCY_FLAG_DISK_HANDLE
+	imHostOfDisk   = 0x00000003 // GET_STORAGE_DEPENDENCY_FLAG_HOST_VOLUMES | _DISK_HANDLE
 	imDeviceNumber = 0x002D1080 // IOCTL_STORAGE_GET_DEVICE_NUMBER
 )
 
@@ -165,15 +165,23 @@ func imFile(device string) (file string, readOnly bool, err error) {
 	room := make([]uint64, 1<<13) // the names lie behind the entries; keeps them aligned
 	*(*uint32)(unsafe.Pointer(&room[0])) = 2
 	used := uint32(0)
-	if code, _, _ := imDependsProc.Call(uintptr(h), imDiskHandle, uintptr(len(room)*8), uintptr(unsafe.Pointer(&room[0])), uintptr(unsafe.Pointer(&used))); code != 0 {
+	if code, _, _ := imDependsProc.Call(uintptr(h), imHostOfDisk, uintptr(len(room)*8), uintptr(unsafe.Pointer(&room[0])), uintptr(unsafe.Pointer(&used))); code != 0 {
 		return "", false, syscall.Errno(code)
 	}
 	raw := unsafe.Slice((*byte)(unsafe.Pointer(&room[0])), len(room)*8)
-	if count := binary.LittleEndian.Uint32(raw[4:]); count == 0 || head+entry > len(raw) {
-		return "", false, errors.New("no file")
+	// An image can lie on the drive of another image. The nearest file is the
+	// one that is open here.
+	at, near := 0, uint32(0)
+	for i := 0; i < int(binary.LittleEndian.Uint32(raw[4:])) && head+(i+1)*entry <= len(raw); i++ {
+		if level := binary.LittleEndian.Uint32(raw[head+i*entry+28:]); at == 0 || level < near {
+			at, near = head+i*entry, level
+		}
 	}
-	text := func(at int) string {
-		from := uintptr(binary.LittleEndian.Uint64(raw[head+at:]))
+	if at == 0 {
+		return "", false, errors.New("Windows named no file")
+	}
+	text := func(field int) string {
+		from := uintptr(binary.LittleEndian.Uint64(raw[at+field:]))
 		start := uintptr(unsafe.Pointer(&room[0]))
 		if from < start || from >= start+uintptr(len(raw)) {
 			return ""
@@ -198,7 +206,7 @@ func imFile(device string) (file string, readOnly bool, err error) {
 			root = strings.TrimSuffix(paths[0], `\`)
 		}
 	}
-	return root + `\` + strings.TrimPrefix(inside, `\`), binary.LittleEndian.Uint32(raw[head:])&imReadOnly != 0, nil
+	return root + `\` + strings.TrimPrefix(inside, `\`), binary.LittleEndian.Uint32(raw[at:])&imReadOnly != 0, nil
 }
 
 func imRoots(volume string) ([]string, error) {
@@ -231,6 +239,23 @@ func imList(units []uint16) (out []string) {
 // Images lists the disk images that are open. It asks Windows and reads
 // nothing from a drive.
 func (m *mvWindows) Images() ([]imImage, error) {
+	devices, err := imDevices()
+	if err != nil {
+		return nil, err
+	}
+	var out []imImage
+	for _, device := range devices {
+		file, readOnly, err := imFile(device)
+		if err != nil {
+			continue // one that Windows or another program keeps for itself
+		}
+		out = append(out, imImage{File: file, Device: device, ReadOnly: readOnly, Letters: imLetters(device)})
+	}
+	return out, nil
+}
+
+// imDevices names every drive that Windows made from an image.
+func imDevices() ([]string, error) {
 	bytes := uint32(16384)
 	for try := 0; ; try++ {
 		names := make([]uint16, bytes/2+1)
@@ -241,15 +266,7 @@ func (m *mvWindows) Images() ([]imImage, error) {
 		if code != 0 {
 			return nil, fmt.Errorf("Windows did not list the open disk images: %w", syscall.Errno(code))
 		}
-		var out []imImage
-		for _, device := range imList(names) {
-			file, readOnly, err := imFile(device)
-			if err != nil {
-				continue // one that Windows or another program keeps for itself
-			}
-			out = append(out, imImage{File: file, Device: device, ReadOnly: readOnly, Letters: imLetters(device)})
-		}
-		return out, nil
+		return imList(names), nil
 	}
 }
 

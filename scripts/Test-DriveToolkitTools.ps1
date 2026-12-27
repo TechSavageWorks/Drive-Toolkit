@@ -77,7 +77,9 @@ public static class LabStream {
     $disc.Root.AddTree($content.FullName, $false)
     [LabStream]::Save($disc.CreateResultImage().ImageStream, $iso)
     $env:DRIVE_TOOLKIT_ISO = $iso
-    Invoke-Test 'TestMoveImagesForReal'
+    # A fault here does not keep the backups below from being checked.
+    $failed = @()
+    try { Invoke-Test 'TestMoveImagesForReal' } catch { $failed += $_ }
 
     # Whole drives backed up, opened and restored: one like a drive with
     # Windows, one with the old kind of partition table.
@@ -122,7 +124,7 @@ public static class LabStream {
         $number = New-TestDisk "restore-$disk.vhdx" 5120
         Initialize-Disk -Number $number -PartitionStyle GPT
         $env:DRIVE_TOOLKIT_SOURCE, $env:DRIVE_TOOLKIT_TARGET = [string]$disk, [string]$number
-        Invoke-Test 'TestMoveBackupForReal'
+        try { Invoke-Test 'TestMoveBackupForReal' } catch { $failed += $_; continue }
         foreach ($part in Get-Partition -DiskNumber $number | Where-Object { $_.Type -notin 'Reserved', 'Extended' }) {
             $path = [string](@($part.AccessPaths | Where-Object { $_ -like '\\?\Volume*' })[0])
             if ((Get-Volume -Path $path).FileSystem -ne 'NTFS') { continue }
@@ -131,6 +133,7 @@ public static class LabStream {
             Write-Output "Restored partition $($part.PartitionNumber): chkdsk clean."
         }
     }
+    if ($failed) { throw ($failed -join ', ') }
 
     # The program ends halfway through a shrink: the files must be the same
     # and the drive sound.

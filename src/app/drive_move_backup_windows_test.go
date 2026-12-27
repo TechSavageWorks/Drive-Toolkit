@@ -295,6 +295,12 @@ func TestMoveImagesForReal(t *testing.T) {
 			}
 		}
 		t.Logf("open: %+v", all)
+		devices, err := imDevices()
+		t.Log(devices, err)
+		for _, device := range devices {
+			file, readOnly, err := imFile(device)
+			t.Log(device, file, readOnly, err)
+		}
 		return nil
 	}
 	f, err := m.fresh()
