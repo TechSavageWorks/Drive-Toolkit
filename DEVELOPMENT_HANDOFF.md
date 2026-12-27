@@ -30,6 +30,7 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 | Tests of what 0.8.17 brought, on real Windows: `TestMoveUnlockForReal`, `TestMoveSpeedForReal`, `TestMoveActivityForReal`, and the comparison with DiskSpd | the run after the release |
 | Screenshots of Unlock, the speed test and the Activity columns for the README | after 0.8.17 |
 | Take Drive Toolkit out of the old repository | a pull request there from `claude/project-thread-jqdojg`; it merges after the other program's 3.6.75 |
+| Two-way sync of folders | not begun; one way is in (rule 1009). It needs a record of what both folders had, to tell a deleted file from a new one |
 | Ideas offered, not approved | a smaller target drive, an image backup with a rescue USB drive, startup repair, secure erase, BIOS to UEFI |
 
 ## Layout exceptions

@@ -11,7 +11,7 @@ import (
 
 const flPrefRules = "organizeRules"
 
-// rulesOf reads the saved rules once.
+// sortRules reads the saved rules once.
 func (s *mvScreen) sortRules() {
 	h := &s.files
 	if h.rules != nil {
@@ -73,19 +73,19 @@ func (s *mvScreen) ruleOptions() []ui.Widget {
 			return b
 		}
 		word := func(t string) ui.Widget { return ui.Text(t, 12.5, ui.WeightNormal, ui.ToneMuted) }
-		text := s.flText(fmt.Sprintf("rule %d", id), "Words in the name, or *.pdf", now.Text, 190, func(v string) {
+		text := s.flText(fmt.Sprintf("rule %d", id), "Words, or *.pdf", now.Text, 160, func(v string) {
 			if len(v) <= 300 {
 				set(func(r *flSortRule) { r.Text = v })
 				keep()
 			}
 		})
-		to := s.flText(fmt.Sprintf("rule to %d", id), "Folder, such as Invoices", now.To, 190, func(v string) {
+		to := s.flText(fmt.Sprintf("rule to %d", id), "A folder, as Invoices", now.To, 170, func(v string) {
 			if len(v) <= 1000 {
 				set(func(r *flSortRule) { r.To = v })
 				keep()
 			}
 		})
-		browse := ui.NewIconButton("folder", "Choose a folder somewhere else", func() {
+		browse := ui.SecondaryButton("Browse…", "folder", func() {
 			go func() {
 				p, err := s.eng.PickFolder("Choose the folder for these files", h.root)
 				s.Post(func() {
@@ -99,23 +99,23 @@ func (s *mvScreen) ruleOptions() []ui.Widget {
 				})
 			}()
 		})
-		browse.Size = 32
 		took := ""
 		if n < len(h.plan.Took) && h.planErr == "" {
-			took = spCount(int64(h.plan.Took[n]), "file")
+			took = "  ·  " + spCount(int64(h.plan.Took[n]), "file")
 		}
-		count := ui.Text(took, 12.5, ui.WeightSemibold, ui.ToneText)
-		count.FixedW = 70
+		title := ui.Text("Rule "+strconv.Itoa(n+1)+took, 12.5, ui.WeightSemibold, ui.ToneText)
+		title.Grow, title.Shrink = 1, true
 		row := ui.HBox(8, text,
 			pick(kinds, now.Kind, 130, func(i int) { set(func(r *flSortRule) { r.Kind = i }) }),
 			pick(ages, now.Age, 150, func(i int) { set(func(r *flSortRule) { r.Age = i }) }),
 			pick(sizes, now.Size, 120, func(i int) { set(func(r *flSortRule) { r.Size = i }) }),
-			word("go to"), to, browse, count,
+			word("go to"), to, browse)
+		head := ui.HBox(2, title,
 			icon("M6 15l6-6 6 6", "", "Ask this rule earlier", n == 0, func() { h.rules[n], h.rules[n-1] = h.rules[n-1], h.rules[n] }),
 			icon("M6 9l6 6 6-6", "", "Ask this rule later", n == len(h.rules)-1, func() { h.rules[n], h.rules[n+1] = h.rules[n+1], h.rules[n] }),
 			icon("", "close", "Remove this rule", false, func() { h.rules = append(h.rules[:n:n], h.rules[n+1:]...) }))
 		row.Wrap = true
-		out = append(out, row)
+		out = append(out, ui.VBox(4, head, row))
 	}
 	add := ui.SecondaryButton("Add a rule", "", func() {
 		h.lastID++

@@ -809,6 +809,7 @@ func TestMoveWindowOrganize(t *testing.T) {
 		h.rule.Changes = append(h.rule.Changes, m.s.newChange(i))
 	}
 	m.s.renames()
+	give(nil) // music is asked for its tags
 	for name, size := range map[string]ui.Size{"9-rename-all": {W: 980, H: 1800}, "9-rename-small": {W: 800, H: 600}} {
 		m.u.Resize(size)
 		m.u.Layout()

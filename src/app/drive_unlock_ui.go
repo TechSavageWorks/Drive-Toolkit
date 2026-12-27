@@ -32,15 +32,6 @@ type ulScreen struct {
 	count   *ui.Label
 }
 
-func ulPathFrom(args []string) string {
-	for i := 0; i+1 < len(args); i++ {
-		if args[i] == ulPathArg {
-			return args[i+1]
-		}
-	}
-	return ""
-}
-
 // ulDrop is a box that takes a file or folder dropped from Explorer.
 type ulDrop struct {
 	*ui.Box

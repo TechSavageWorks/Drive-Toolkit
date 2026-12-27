@@ -537,7 +537,7 @@ func (j *flJob) run(ctx context.Context, d flDisk, p flPlan, folder string, now 
 	if p.Do == flSort {
 		var bytes int64
 		var err error
-		if apart, bytes, err = flApart(d, p); err != nil {
+		if apart, bytes, err = flFar(d, p); err != nil {
 			return err
 		}
 		j.set(func(st *flStatus) { st.OfBytes = 2 * bytes })

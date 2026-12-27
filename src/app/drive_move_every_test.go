@@ -267,6 +267,9 @@ func evOpen(t *testing.T, open func() *evEngine, read, limited bool) *evWindow {
 	w.mvUITest = mvOpenWith(t, e, func(h *mvShell) {
 		h.Limited, h.Upd = limited, screens.NewUpdater(evUpdates{e})
 		h.OpenLogs = func() error { w.outer = append(w.outer, "logs"); return nil }
+		menu := false
+		h.Menu = func() (bool, string) { return menu, "" }
+		h.SetMenu = func(on bool) error { menu, w.outer = on, append(w.outer, "menu"); return nil }
 		h.Elevate = func(...string) error { w.outer = append(w.outer, "elevate"); return errors.New("You said no") }
 		h.Quit = func() { w.outer = append(w.outer, "quit") }
 	})

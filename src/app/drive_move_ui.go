@@ -163,8 +163,8 @@ func newMoveScreen(eng mvEngine, grow screens.API) *mvScreen {
 // on the new drive. No drive is read until a button is pressed (rule 461).
 func (s *mvScreen) Start() {
 	defer func() {
-		if s.shell.Unlock != "" && s.tab == mvTabUnlock {
-			s.unlock(s.shell.Unlock)
+		if a := s.shell.Ask; a.tab() == s.tab {
+			s.openAsked(a)
 		}
 	}()
 	first := s.shell.First - 1

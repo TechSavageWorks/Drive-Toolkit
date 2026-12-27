@@ -41,3 +41,7 @@ In rules 440 to 499 "the app" is Server Inventory and Migration Manager, and `re
 | [1003](rules/1001-1010.md#rule-1003) | The read test finds pauses, slow parts and unreadable places |
 | [1004](rules/1001-1010.md#rule-1004) | All values a drive reports about itself, in a drawer |
 | [1005](rules/1001-1010.md#rule-1005) | Each person chooses the columns of the Activity lists |
+| [1009](rules/1001-1010.md#rule-1009) | Copy and sync folders: one way, set aside instead of deleted, checked, undone |
+| [1010](rules/1001-1010.md#rule-1010) | Rename from music tags or a list, and change the dates of files |
+| [1011](rules/1011-1020.md#rule-1011) | Sorting rules of one's own |
+| [1012](rules/1011-1020.md#rule-1012) | Drive Toolkit in Explorer's right-click menu, off until turned on |

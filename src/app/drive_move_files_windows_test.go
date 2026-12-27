@@ -228,6 +228,67 @@ func TestMoveFilesForReal(t *testing.T) {
 			}
 			carry(named, err)
 			back("a photo's date")
+			// Other dates, on their own and with a new name.
+			stamped := flRule{Deep: true, Changes: []flChange{{Do: flcDates, Where: flSetTo, Text: "2020-01-02 03:04", Born: true}, {Do: flcAdd, Text: "x "}}}
+			carry(flPlanRename(listed(), guard, stamped, nil, time.Now()))
+			want := time.Date(2020, 1, 2, 3, 4, 0, 0, time.Local)
+			for _, i := range listed().Items {
+				if !i.Dir && (!flSameTime(i.Write, flTicksOf(want)) || !flSameTime(i.Birth, flTicksOf(want)) || !strings.HasPrefix(i.name(), "x ")) {
+					t.Errorf("%s: written %s, made %s", i.Path, flTimeOf(i.Write), flTimeOf(i.Birth))
+				}
+			}
+			back("dates")
+			// Rules, one of them to the other place.
+			sorted := filepath.Join(place, "Sorted")
+			carry(flPlanRules(listed(), guard, []flSortRule{{Text: "*.bin", To: sorted}, {To: `Rest\All`}}, time.Now()))
+			if !w.Exists(filepath.Join(sorted, "big.bin")) || !w.Exists(filepath.Join(root, `Rest\All\empty.txt`)) || w.Exists(filepath.Join(root, "big.bin")) {
+				t.Error("the rules did not decide")
+			}
+			back("sorting by rules")
+			if w.Exists(sorted) {
+				t.Error("the folder of the rule is still there")
+			}
+			// A second folder that is kept the same, and what it had before.
+			copies := filepath.Join(place, "Copies")
+			for name, text := range map[string]string{`big.bin`: "old", `gone\x.txt`: "only here"} {
+				p := filepath.Join(copies, name)
+				if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(text), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(p, want, want); err != nil {
+					t.Fatal(err)
+				}
+			}
+			had := flTreeOf(t, copies)
+			sync := func(exact bool) (flPlan, error) {
+				j := &flJob{}
+				ctx, _ := j.begin(flStatus{Looking: true})
+				j.finish(ctx, j.look(ctx, w, flAsk{Root: root, Do: flSyncTo, To: copies, Exact: exact}))
+				st := j.status()
+				if !st.Done || st.Look == nil || st.Other == nil {
+					t.Fatalf("%+v", st)
+				}
+				return flPlanSync(*st.Look, *st.Other, guard, flIdentical, st.Differ, time.Now())
+			}
+			if st := carry(sync(false)); !st.Checked || st.Left != 0 {
+				t.Errorf("after the copy: %+v", st)
+			}
+			same := flTreeOf(t, copies)
+			for name := range same {
+				if strings.HasPrefix(name, `\`+flSyncAside) {
+					delete(same, name)
+				}
+			}
+			delete(same, `\gone`) // an empty folder may stay
+			flEqual(t, "syncing", before, same)
+			if again, err := sync(true); err != nil || again.hasSync() || len(again.Steps) > 0 {
+				t.Errorf("a second time: %+v %v", again.Steps, err)
+			}
+			back("syncing")
+			flEqual(t, "undoing the sync", had, flTreeOf(t, copies))
 			carry(flPlanEmpty(listed(), guard))
 			if w.Exists(filepath.Join(root, "void")) {
 				t.Error("the empty folder is still there")

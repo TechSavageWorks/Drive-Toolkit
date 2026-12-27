@@ -42,6 +42,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 <tr>
 <td width="33%" valign="top"><h3>📈 Live activity</h3>Shows which drive is busy now, which programs and files cause it, and why.</td>
 <td width="33%" valign="top"><h3>🔓 Unlock</h3>Shows which programs keep a file or folder in use, and closes them so that you can delete, rename or move it.</td>
+<td width="33%" valign="top"><h3>🔁 Copy and sync</h3>Keeps a second folder up to date. Every copy is read back and compared.</td>
 </tr>
 </table>
 
@@ -104,12 +105,14 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **Leave a link:** when a whole folder moves, a link can take its old place, so programs and shortcuts still find it. For the folder of a program or a game this is chosen for you. The whole folder is copied and compared first, with who may use it, its dates and the links in it. Only then the two change places and the old files are removed. **Undo** or **Move the folder back here…** brings it back.
 - **Create a link:** choose a folder or a file, where the link goes and its name. Drive Toolkit picks the kind that fits, and you can choose another: a folder link, a symbolic link, a second name of a file, or a shortcut.
 - **Links in a folder:** every link and shortcut in a folder or on a drive, where it points, and whether it still works. Remove the ones you tick, or let them point to a new place, for example after a drive letter has changed. The files they point to are never touched.
-- **Sort into folders:** the loose files of a folder, by kind, ending, year, month or size.
-- **Rename files and folders:** pick files, folders or both, then add changes one after the other: replace, add or remove words, upper and lower case, tidy up, numbers, dates (also when a photo was taken), the folder's name, or the ending. The list shows every new name while you type, and each has a tick. Sets of changes can be saved.
+- **Copy and sync folders:** copy what is new or changed from one folder to another. **Make identical** also takes out what the first folder does not have. Nothing is deleted: what is replaced or taken out goes into the folder **Set aside by sync**. Every copy is read back and compared, and pairs of folders can be saved.
+- **Sort into folders:** the loose files of a folder, by kind, ending, year, month or size, or by **My rules**: files with these words, of this kind, age or size go to this folder, also on another drive. Rules are saved and only run when you press **Sort**.
+- **Rename files and folders:** pick files, folders or both, then add changes one after the other: replace, add or remove words, upper and lower case, tidy up, numbers, dates (also when a photo was taken), the folder's name, the ending, music tags such as artist and title, or a list of names from Excel. The dates of files can be changed too. The list shows every new name while you type, and each has a tick. Sets of changes can be saved.
 - **Find duplicates:** files with the same content. The extra ones go into the folder **Duplicates set aside**. Nothing is deleted.
 - **Find empty folders** and remove them.
 - **A list first, an undo after.** You see every change before it happens, and what is left alone and why.
 - **Protected:** folders of Windows, folders of programs (these only move with a link), and files that are kept online.
+- **In Explorer's right-click menu,** when you turn it on in **Settings**: **What uses this?**, **Show what fills this folder** and **Organize this folder**.
 - **Favorites and saved filters** for folders and files you come back to.
 
 ## Screenshots
@@ -193,6 +196,10 @@ These are drawn by the app's own window on Windows, with example drives.
 - **Move a folder to another drive:** open **Organize**, choose the folder and the new place, look at the list and press **Move**. Or right-click the folder on **Space** and choose **Move to another place…**.
 - **Make room on C: for a game or a program:** close it, open **Organize**, choose its folder and the new place. **Leave a link** is chosen for you. Press **Move**. To bring it back, open **Links in a folder**, pick the link and press **Move the folder back here…**.
 - **Tidy a folder:** on **Organize**, pick what to do and choose the folder. Take the tick off what you want to keep as it is.
+- **Keep a second copy of a folder:** on **Organize**, open **Copy and sync folders**, choose both folders, look at the list and press **Copy**. Press **Save this pair** to have both at hand next time.
+- **Sort by your own rules:** open **Sort into folders**, choose **My rules** and press **Add a rule**. Type words such as `*.pdf invoice` and a folder such as `Invoices`. The first rule that fits a file decides.
+- **Rename from a list:** make two columns in Excel, the name now and the new name, and save it as CSV. Under **Rename files and folders**, add **Names from a list**.
+- **Open it from Explorer:** in **Settings**, tick **Show Drive Toolkit when I right-click files, folders and drives**. On Windows 11 the entries are under **Show more options**. Take the tick off before you delete the program.
 - **Get rid of duplicates:** press **Set aside**, check that you miss nothing, then delete the folder **Duplicates set aside** in Explorer. That frees the room.
 - **Take a change back:** press **Undo** at the top of **Organize**. Undoing again takes back the change before it.
 
@@ -204,11 +211,12 @@ Versions up to 0.8.15 look in the old place and find nothing new. Download the [
 
 | What | Where |
 | --- | --- |
-| Look, window size and place, start as administrator | `%LOCALAPPDATA%\Drive Toolkit\Settings` |
+| Look, window size and place, start as administrator, saved rules and filters | `%LOCALAPPDATA%\Drive Toolkit\Settings` |
 | Earlier looks at a drive, for **What grew** | `%LOCALAPPDATA%\Drive Toolkit\Space` |
 | Log of everything the app did | `%LOCALAPPDATA%\Drive Toolkit\Logs\Drive Toolkit log.txt`, with a file for each piece of work in `Details` |
 | Log of updates | `%LOCALAPPDATA%\Drive Toolkit\Logs\Updates.log` |
 | What **Undo** needs, for the last 20 changes | `%LOCALAPPDATA%\Drive Toolkit\Organize` |
+| Entries in Explorer's menu, when turned on | `HKEY_CURRENT_USER\Software\Classes`, only keys that begin with `DriveToolkit.` |
 | Previous version | `%LOCALAPPDATA%\Drive Toolkit\Rollback` |
 
 ## Troubleshooting

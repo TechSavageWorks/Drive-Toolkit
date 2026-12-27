@@ -210,9 +210,6 @@ func TestMoveUnlockDropAndArguments(t *testing.T) {
 	if m.s.lock.path != `D:\Media` {
 		t.Fatal(m.s.lock.path)
 	}
-	if got := ulPathFrom([]string{mvTabArg, "6", ulPathArg, `D:\A b`}); got != `D:\A b` || ulPathFrom([]string{ulPathArg}) != "" {
-		t.Fatal(got)
-	}
 	st := flStatus{Failed: []flSkip{{`2019\a.mp4`, "A program is using it"}}}
 	if got := ulInUse(st, flLine{Root: `D:\Media`}); got != `D:\Media\2019\a.mp4` {
 		t.Fatal(got)

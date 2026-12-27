@@ -145,9 +145,9 @@ func (p *flPlan) away() bool {
 	return false
 }
 
-// flApart finds the steps of a sorting that go to another volume, by the
+// flFar finds the steps of a sorting that go to another volume, by the
 // folder they go to, and checks that there is room for them.
-func flApart(d flDisk, p flPlan) (map[string]bool, int64, error) {
+func flFar(d flDisk, p flPlan) (map[string]bool, int64, error) {
 	apart, all := map[string]bool{}, int64(0)
 	type place struct {
 		at    string

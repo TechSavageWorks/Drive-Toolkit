@@ -59,7 +59,7 @@ type flScreen struct {
 
 var flToolAbout = [flToolCount]string{
 	"Also to another drive, with a link in the old place. Creates and repairs links",
-	"Loose files by kind, date, ending or size",
+	"Loose files by kind, date, ending or size, or by your own rules",
 	"Many at once: words, numbers, dates, letters",
 	"Set aside files that are there more than once",
 	"Remove folders with nothing in them",
