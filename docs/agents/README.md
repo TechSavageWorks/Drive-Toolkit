@@ -51,4 +51,8 @@ In rules 440 to 499 "the app" is Server Inventory and Migration Manager, and `re
 | [1013](rules/1011-1020.md#rule-1013) | A backup holds a whole drive in one VHDX file, read back before it gets its name |
 | [1014](rules/1011-1020.md#rule-1014) | A restore checks the backup first, goes on after an interruption, and never puts two copies of one Windows in use |
 | [1015](rules/1011-1020.md#rule-1015) | Disk images open as drives, for reading only unless asked otherwise |
+| [1016](rules/1011-1020.md#rule-1016) | FAT32 up to 2 TB is written by the program itself and read back; GPT or MBR can be chosen |
+| [1017](rules/1011-1020.md#rule-1017) | Erasing a drive for good overwrites it once and reads it all back; an NVMe drive can erase itself |
+| [1018](rules/1011-1020.md#rule-1018) | Finding lost partitions only reads the drive and puts nothing back |
+| [1019](rules/1011-1020.md#rule-1019) | Files from a lost partition go to another drive, each compared, with a reason for what is left out |
 | [1020](rules/1011-1020.md#rule-1020) | The rescue USB drive: made from this computer's Windows Recovery, restores without PowerShell |

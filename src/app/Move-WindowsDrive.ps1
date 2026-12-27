@@ -246,8 +246,11 @@ function Assert-ChangeSafe($Part) {
     }
 }
 function Format-ChangeVolume($Part, $Want) {
-    $name = @{ 'NTFS' = 'NTFS'; 'EXFAT' = 'exFAT' }[[string]$Want.fs]
-    if (-not $name) { throw 'Choose NTFS or exFAT.' }
+    $name = @{ 'NTFS' = 'NTFS'; 'EXFAT' = 'exFAT'; 'FAT32' = 'FAT32' }[[string]$Want.fs]
+    if (-not $name) { throw 'Choose NTFS, exFAT or FAT32.' }
+    # Windows cannot be relied on for more than 32 GB. The program makes these
+    # FAT32 itself afterwards (rule 1016).
+    if ($name -eq 'FAT32' -and [int64]$Part.Size -gt 31GB) { $name = 'exFAT' }
     $options = @{ Partition = $Part; FileSystem = $name; Confirm = $false; Force = $true }
     if ([string]$Want.label) { $options.NewFileSystemLabel = [string]$Want.label }
     $done = Format-Volume @options
@@ -255,11 +258,22 @@ function Format-ChangeVolume($Part, $Want) {
 }
 function Invoke-MoveChange($Want) {
     $number = [int]$Want.target.number
+    $style = if ([string]$Want.table -eq 'MBR') { 'MBR' } else { 'GPT' }
     if ($Want.do -eq 'setup') {
         $disk = Confirm-MoveTarget $Want.target
         if ([string]$disk.PartitionStyle -ne 'RAW') { throw 'This drive is already set up. Nothing was changed.' }
-        Initialize-Disk -Number $number -PartitionStyle GPT
-        if ([string](Get-Disk -Number $number).PartitionStyle -ne 'GPT') { throw 'Windows did not set up the drive.' }
+        Initialize-Disk -Number $number -PartitionStyle $style
+        if ([string](Get-Disk -Number $number).PartitionStyle -ne $style) { throw 'Windows did not set up the drive.' }
+        return ''
+    }
+    if ($Want.do -eq 'wipe') {
+        # Rule 1017: only the partitions go here. The program does the rest.
+        $disk = Confirm-MoveTarget $Want.target
+        foreach ($part in @(Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue)) {
+            if ($part.IsBoot -or $part.IsSystem) { throw 'The computer needs this drive. Nothing was erased.' }
+        }
+        if ([string]$disk.PartitionStyle -ne 'RAW') { Clear-Disk -Number $number -RemoveData -RemoveOEM -Confirm:$false }
+        if ([string](Get-Disk -Number $number).PartitionStyle -ne 'RAW') { throw 'Windows did not remove the partitions.' }
         return ''
     }
     if ($Want.do -eq 'erase') {
@@ -268,10 +282,10 @@ function Invoke-MoveChange($Want) {
             if ($part.IsBoot -or $part.IsSystem) { throw 'The computer needs this drive. Nothing was erased.' }
         }
         if ([string]$disk.PartitionStyle -ne 'RAW') { Clear-Disk -Number $number -RemoveData -RemoveOEM -Confirm:$false }
-        if ([string](Get-Disk -Number $number).PartitionStyle -eq 'RAW') { Initialize-Disk -Number $number -PartitionStyle GPT }
-        elseif ([string](Get-Disk -Number $number).PartitionStyle -ne 'GPT') { Set-Disk -Number $number -PartitionStyle GPT }
+        if ([string](Get-Disk -Number $number).PartitionStyle -eq 'RAW') { Initialize-Disk -Number $number -PartitionStyle $style }
+        elseif ([string](Get-Disk -Number $number).PartitionStyle -ne $style) { Set-Disk -Number $number -PartitionStyle $style }
         $rest = @(Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue | Where-Object { [string]$_.GptType -ne '{e3c9e316-0b5c-4db8-817d-f92df00215ae}' })
-        if ($rest.Count -or [string](Get-Disk -Number $number).PartitionStyle -ne 'GPT') { throw 'Windows did not erase the whole drive.' }
+        if ($rest.Count -or [string](Get-Disk -Number $number).PartitionStyle -ne $style) { throw 'Windows did not erase the whole drive.' }
         return ''
     }
     if ($Want.do -eq 'create') {

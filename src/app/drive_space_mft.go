@@ -185,6 +185,39 @@ func ntTable(r io.ReaderAt, v ntVolume) ([]ntRun, error) {
 		return out
 	}
 	take(rec)
+	list, err := ntListed(r, v, rec)
+	if err != nil {
+		return nil, err
+	}
+	done := map[int64]bool{0: true}
+	for _, number := range list {
+		if done[number] || bad != nil {
+			continue
+		}
+		done[number] = true
+		more := make([]byte, v.Record)
+		if err := ntRead(r, all(), more, number*v.Record); err != nil {
+			return nil, err
+		}
+		if !ntFix(more) {
+			return nil, errNtfs
+		}
+		take(more)
+	}
+	runs := all()
+	total := int64(0)
+	for _, run := range runs {
+		total += run.bytes
+	}
+	if bad == nil && total < v.Length {
+		bad = errNtfs
+	}
+	return runs, bad
+}
+
+// ntListed gives the records that hold more of a file's content, in order. A
+// file with too many parts for one record has a list of them.
+func ntListed(r io.ReaderAt, v ntVolume, rec []byte) (records []int64, bad error) {
 	var list []byte
 	ntEach(rec, func(kind uint32, a []byte) {
 		if kind != 0x20 {
@@ -201,7 +234,7 @@ func ntTable(r io.ReaderAt, v ntVolume) ([]ntRun, error) {
 		}
 		runs, err := ntRuns(a[at:], v.Cluster)
 		size := int64(binary.LittleEndian.Uint64(a[48:]))
-		if err != nil || size > 1<<20 {
+		if err != nil || size < 0 || size > 1<<20 {
 			bad = errNtfs
 			return
 		}
@@ -213,35 +246,17 @@ func ntTable(r io.ReaderAt, v ntVolume) ([]ntRun, error) {
 		}
 		list = whole[:size]
 	})
-	done := map[int64]bool{0: true}
 	for len(list) >= 26 && bad == nil {
 		long := int(binary.LittleEndian.Uint16(list[4:]))
 		if long < 26 || long > len(list) {
 			break
 		}
-		number := int64(binary.LittleEndian.Uint64(list[16:]) & ntNumbers)
-		if binary.LittleEndian.Uint32(list) == 0x80 && list[6] == 0 && !done[number] {
-			done[number] = true
-			more := make([]byte, v.Record)
-			if err := ntRead(r, all(), more, number*v.Record); err != nil {
-				return nil, err
-			}
-			if !ntFix(more) {
-				return nil, errNtfs
-			}
-			take(more)
+		if binary.LittleEndian.Uint32(list) == 0x80 && list[6] == 0 {
+			records = append(records, int64(binary.LittleEndian.Uint64(list[16:])&ntNumbers))
 		}
 		list = list[long:]
 	}
-	runs := all()
-	total := int64(0)
-	for _, run := range runs {
-		total += run.bytes
-	}
-	if bad == nil && total < v.Length {
-		bad = errNtfs
-	}
-	return runs, bad
+	return records, bad
 }
 
 // ntOut is what a stretch of records gives besides their own entries.

@@ -49,6 +49,9 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 <td width="33%" valign="top"><h3>♻️ Restore</h3>Puts a backup back on a drive, or lets you copy single files out of it.</td>
 <td width="33%" valign="top"><h3>💿 Disk images</h3>Opens ISO, VHD and VHDX files as drives, and makes new ones.</td>
 </tr>
+<tr>
+<td width="33%" valign="top"><h3>🛟 Lost partitions</h3>Finds deleted partitions and copies their files to another drive.</td>
+</tr>
 </table>
 
 ### Move Windows
@@ -62,7 +65,10 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 
 - **One page for every drive,** USB drives too. Click a partition or free room to see what can be done with it, and why something is not possible.
 - **Create, delete, format, shrink, rename, change the drive letter and check for errors.** Each change shows the drive as it is and as it will be first.
-- **Set up or erase a whole drive,** such as a new one or one from a Mac or another computer.
+- **Set up or erase a whole drive,** such as a new one or one from a Mac or another computer. Choose GPT, or MBR for older devices.
+- **FAT32 up to 2 TB,** for cameras, consoles and firmware updates. Windows itself stops at 32 GB. A single file on FAT32 can have at most 4 GB.
+- **Erase a drive for good** before you sell it or give it away. **For good** overwrites everything once and reads it back. **Drive's own** lets an NVMe drive erase itself, also the spare memory that overwriting cannot reach, if the drive and Windows support it. The drive's own erase has not been tried on a real drive yet.
+- **Find lost partitions** that were deleted or that a new partition table no longer lists: NTFS, exFAT, FAT32 and FAT16. Look at their files and copy them to another drive; each copy is compared. The drive with the lost files is only read, and the partition is not put back. BitLocker partitions are named but cannot be opened.
 - **Protected:** what Windows and the computer need to start cannot be deleted, formatted or moved.
 - **Extend** into free space, with Windows Recovery moved out of the way when it stands behind C:. Type how much to add, or press a button from +10 GB to +1 TB.
 - **Move a partition** without copying it elsewhere first. Windows cannot use that partition until the move is finished.
@@ -142,6 +148,14 @@ These are drawn by the app's own window on Windows, with example drives.
 <details><summary><b>Partitions</b></summary><br><img src="docs/images/partitions.png" width="900" alt="Every drive drawn with its partitions, and the tools for the picked one at the bottom"></details>
 
 <details><summary><b>A new partition</b></summary><br><img src="docs/images/new-partition.png" width="900" alt="The drive now and after, with the size, letter, name and format of the new partition"></details>
+
+<details><summary><b>A FAT32 partition of 128 GB</b></summary><br><img src="docs/images/fat32.png" width="900" alt="A new partition with FAT32 chosen, and a hint about the 4 GB limit and older devices"></details>
+
+<details><summary><b>Erase a drive for good</b></summary><br><img src="docs/images/erase-for-good.png" width="900" alt="The drive now and after, the three ways to erase it, and a tick before it starts"></details>
+
+<details><summary><b>Lost partitions</b></summary><br><img src="docs/images/lost-partitions.png" width="900" alt="Three deleted partitions that were found on a drive, with their format and size"></details>
+
+<details><summary><b>Files of a lost partition</b></summary><br><img src="docs/images/lost-files.png" width="900" alt="The files of a deleted partition with a tick for each, and the button Copy to"></details>
 
 <details><summary><b>Drive health</b></summary><br><img src="docs/images/health.png" width="900" alt="Each drive with its condition, life used, temperature and errors"></details>
 
@@ -229,6 +243,9 @@ These are drawn by the app's own window on Windows, with example drives.
 - **Change a partition:** open **Partitions**, click it in the drawing and choose what to do at the bottom, such as **Extend…**, **Shrink…** or **Format…**.
 - **Make a new partition:** click free room and press **New partition…**. On a new drive press **Set up this drive…** first.
 - **Move a partition:** click it and press **Move…**. **Pause** stops it safely. The partition can be used again once the move is finished.
+- **Format a stick or card as FAT32:** on **Partitions**, click its partition, press **Format…** and choose **FAT32**. If the device does not accept it, press **Erase the whole drive…** first and choose **MBR** as the table.
+- **Erase a drive before you give it away:** on **Partitions**, click the drive, press **Erase the whole drive…** and choose **For good**. A large hard disk takes many hours. When you stop it, the drive is not erased yet.
+- **Get files back from a deleted partition:** write nothing more to that drive. On **Partitions**, click it and press **Find lost partitions…**, start with **Quick**, press **Show files**, tick what you want and press **Copy to…**. If nothing is found, try **Thorough**.
 - **Back up a drive:** open **Backup**, click the drive, choose a folder on another drive and press **Back up**.
 - **Restore a drive:** open **Backup**, then **Restore a backup**, and choose the file. Click the drive to restore to, check its name and serial number, tick the box and press **Erase and restore**.
 - **Make a rescue drive:** open **Backup**, then **Rescue USB drive**. Click a USB drive of 2 GB or more, tick the box and press **Erase and make it**.

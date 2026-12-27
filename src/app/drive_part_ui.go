@@ -32,6 +32,9 @@ type ptScreen struct {
 	st      ptStatus
 	watched bool
 	run     *ui.Button
+	bar     *mvBar // of an erase for good
+	pct     *ui.Label
+	note    *ui.Label
 }
 
 // chosen is what is picked: a partition, free room, or an empty drive.
@@ -61,6 +64,9 @@ func (s *mvScreen) partsPage() (page, foot []ui.Widget) {
 		return s.shiftPage()
 	}
 	if h.st.Running {
+		if h.c.How != wpQuick {
+			return s.wipeRunning()
+		}
 		return s.partRunning(), nil
 	}
 	if s.facts == nil || s.readErr != "" {
@@ -68,6 +74,9 @@ func (s *mvScreen) partsPage() (page, foot []ui.Widget) {
 	}
 	if s.shift.guid != "" {
 		return s.shiftPage()
+	}
+	if s.lost.on {
+		return s.lostPage()
 	}
 	if d, p, ok := s.chosenPart(); ok && h.do != ptPick {
 		return s.partForm(d, p)
@@ -124,7 +133,7 @@ func (s *mvScreen) partTools() []ui.Widget {
 	case "free":
 		title, tools = "Free room", []int{ptCreate}
 	case "empty":
-		title, tools = "Empty drive", []int{ptSetUp}
+		title, tools = "Empty drive", []int{ptSetUp, ptErase}
 	case "data":
 		tools = []int{ptExtend, ptShrink, ptMove, ptRename, ptLetter, ptCheck, ptFormat, ptDelete}
 		line = append(line, vmNonEmpty(p.FS, "not readable by Windows"))
@@ -146,18 +155,23 @@ func (s *mvScreen) partTools() []ui.Widget {
 			tools = []int{ptDelete}
 		}
 	}
-	if len(d.Parts) > 0 && !d.inUse() {
+	if p.Kind != "empty" && !d.inUse() {
 		tools = append(tools, ptErase)
 	}
 	line = append(line, "on "+mvDriveName(d))
-	if tools != nil && s.part.st.Found && s.part.c.Part.Offset == p.Offset && s.part.c.Disk.Number == d.Number {
+	if tools != nil && s.part.st.Found && s.part.c.Do != ptErase && s.part.c.Part.Offset == p.Offset && s.part.c.Disk.Number == d.Number {
 		tools = append([]int{ptRepair}, tools...)
 	}
 	about := ui.HBox(10, ui.Text(title, 13, ui.WeightSemibold, ui.ToneText), mvText(strings.Join(line, "  ·  "), 12.5, ui.WeightNormal, ui.ToneMuted))
 	col := ui.VBox(8, about)
 	col.Grow, col.Shrink = 1, true
+	find := ui.SecondaryButton("Find lost partitions…", "", func() { s.openLost(d) })
+	if find.Disabled = s.reading; d.Offline {
+		find.Disabled, find.Tooltip = true, "This drive is offline"
+	}
+	s.hold(find)
 	if tools == nil {
-		col.Children = append(col.Children, mvText(ptBlock(*s.facts, d, p, ptDelete)+".", 12.5, ui.WeightNormal, ui.ToneMuted))
+		col.Children = append(col.Children, mvText(ptBlock(*s.facts, d, p, ptDelete)+".", 12.5, ui.WeightNormal, ui.ToneMuted), ui.HBox(6, find))
 		return []ui.Widget{col}
 	}
 	row := ui.HBox(6)
@@ -183,6 +197,7 @@ func (s *mvScreen) partTools() []ui.Widget {
 		s.hold(b)
 		row.Children = append(row.Children, b)
 	}
+	row.Children = append(row.Children, find)
 	col.Children = append(col.Children, row)
 	return []ui.Widget{col}
 }
@@ -221,8 +236,12 @@ func (s *mvScreen) openPart(do int) {
 		}
 		h.size.SetValue(shGB(p.Bytes))
 	case ptFormat:
-		if h.c.FS != ptExFAT {
+		if h.c.FS != ptExFAT && (h.c.FS != ptFAT32 || !ftFits(p.Bytes, d.Sector)) {
 			h.c.FS = ptNTFS
+		}
+	case ptSetUp, ptErase:
+		if h.c.Table = "GPT"; do == ptErase && d.empty() {
+			h.c.How = wpAll
 		}
 	case ptShrink:
 		h.asking, h.limits, h.limErr = true, ptLimits{}, ""
@@ -308,13 +327,7 @@ func (s *mvScreen) partForm(d mvDisk, p mvPart) (page, foot []ui.Widget) {
 	if nameBad != "" {
 		nameRow = ptField("Name", h.name, nameBad, ui.ToneBad)
 	}
-	kind := 0
-	if h.c.FS == ptExFAT {
-		kind = 1
-	}
-	fs := ui.NewSegSwitch([]string{"NTFS", "exFAT"}, func(i int) { h.c.FS = []string{ptNTFS, ptExFAT}[i]; s.render() })
-	fs.Active = kind
-	fsRow := ptField("Format", fs, []string{"The usual choice for Windows.", "For drives you also use with a Mac, a camera or a TV."}[kind], ui.ToneMuted)
+	fsRow, fsBad := s.formatRow(d, p)
 	letters := func(none bool) ui.Widget {
 		options := []ui.Option{}
 		if h.do == ptLetter && p.Letter != "" {
@@ -337,12 +350,12 @@ func (s *mvScreen) partForm(d mvDisk, p mvPart) (page, foot []ui.Widget) {
 	switch h.do {
 	case ptSetUp:
 		head, act = "Set up "+mvDriveName(d), "Set up"
-		fields = nil
-		notes = append(notes, ui.Notice("about", "Windows shows no partitions on this drive. Setting it up writes a new, empty GPT partition table. After that you can make partitions on it.", ui.ToneMuted))
+		fields = s.tableCard()
+		notes = append(notes, ui.Notice("about", "Windows shows no partitions on this drive. Setting it up writes a new, empty partition table. After that you can make partitions on it.", ui.ToneMuted))
 		tick = "Nothing I need is on " + mvDriveName(d) + ", disk " + strconv.Itoa(d.Number)
 	case ptCreate:
 		head, act = "New partition", "Create"
-		ready = ready && nameBad == ""
+		ready = ready && nameBad == "" && !fsBad
 		if h.bad == "" {
 			sizeNote = "GB. " + shGB(p.Bytes) + " uses all the free room here."
 		}
@@ -375,15 +388,21 @@ func (s *mvScreen) partForm(d mvDisk, p mvPart) (page, foot []ui.Widget) {
 		}
 	case ptFormat:
 		head, act = "Format "+title, "Format"
-		ready = nameBad == ""
+		ready = nameBad == "" && !fsBad
 		fields.Children = []ui.Widget{nameRow, fsRow}
 		tick = "Erase everything in " + ptWhat(d, p)
 	case ptRepair:
 		head, act, fields = "Repair "+short, "Repair "+short, nil
 		notes = append(notes, ui.Notice("safetyWarn", "Windows takes "+short+" away from all programs while it repairs it. Close everything that uses it, and copy the files you need to another drive first.", ui.ToneWarn))
 	case ptErase:
-		head, act, fields = "Erase "+mvDriveName(d), "Erase the drive", nil
+		head, act, fields = "Erase "+mvDriveName(d), "Erase the drive", s.eraseCard(d)
+		if h.c.How != wpQuick {
+			act = "Erase for good"
+		}
 		notes = append(notes, ui.Notice("safetyWarn", "Everything on this drive is lost for good, in all its partitions: "+mvHolds(d), ui.ToneBad))
+		if note := wpNote(d, h.c.How); note != "" {
+			notes = append(notes, ui.Notice("about", note, ui.ToneMuted))
+		}
 		tick = fmt.Sprintf("Erase everything on %s, %s, disk %d", mvDriveName(d), vmFormatBytes(d.Bytes), d.Number)
 	case ptDelete:
 		head, act, fields = "Delete "+title, "Delete", nil
@@ -436,6 +455,78 @@ func (s *mvScreen) partForm(d mvDisk, p mvPart) (page, foot []ui.Widget) {
 	return page, []ui.Widget{ui.SecondaryButton("Back", "", func() { h.do, s.say = ptPick, ""; s.render() }), h.run}
 }
 
+// formatRow is the choice of the format, and whether the chosen one is
+// impossible for this size.
+func (s *mvScreen) formatRow(d mvDisk, p mvPart) (ui.Widget, bool) {
+	h := &s.part
+	kinds := []string{ptNTFS, ptExFAT, ptFAT32}
+	hints := []string{"The usual choice for Windows.", "For drives you also use with a Mac, a camera or a TV.", "For older cameras, consoles and firmware updates. One file can be at most 4 GB."}
+	kind := 0
+	for i, k := range kinds {
+		if h.c.FS == k {
+			kind = i
+		}
+	}
+	pick := ui.NewSegSwitch([]string{"NTFS", "exFAT", "FAT32"}, func(i int) { h.c.FS = kinds[i]; s.render() })
+	pick.Active = kind
+	size := h.c.Bytes
+	if h.do == ptFormat {
+		size = p.Bytes
+	}
+	if h.c.FS == ptFAT32 {
+		if h.bad == "" && !ftFits(size, d.Sector) {
+			return ptField("Format", pick, ftSize+".", ui.ToneBad), true
+		}
+		if d.Style == "GPT" {
+			hints[kind] += " This drive has a GPT table, which many of these devices cannot read. Erase the drive and choose MBR for them."
+		}
+	}
+	return ptField("Format", pick, hints[kind], ui.ToneMuted), false
+}
+
+// tableCard is the choice of the partition table of an empty drive.
+func (s *mvScreen) tableCard() *ui.Box {
+	h := &s.part
+	kinds := []string{"GPT", "MBR"}
+	kind := 0
+	if h.c.Table == "MBR" {
+		kind = 1
+	}
+	pick := ui.NewSegSwitch(kinds, func(i int) { h.c.Table = kinds[i]; s.render() })
+	pick.Active = kind
+	return mvCard(ptField("Table", pick, []string{"The usual partition table, for every computer.", "The partition table for older cameras, consoles and firmware updates. Only the first 2 TB of a drive can be used."}[kind], ui.ToneMuted))
+}
+
+// eraseCard is the choice of how a whole drive is erased (rule 1017).
+func (s *mvScreen) eraseCard(d mvDisk) *ui.Box {
+	h := &s.part
+	names, hows := []string{"Quick", "For good"}, []string{wpQuick, wpAll}
+	hints := []string{"Takes seconds, for a drive you keep. Special programs can still find old files.", "Overwrites everything and reads it back. For a drive you sell or give away."}
+	if d.Bus == "NVMe" {
+		names, hows = append(names, "Drive's own"), append(hows, wpOwn)
+		hints = append(hints, "The drive erases all its memory itself, also what overwriting cannot reach. Not every drive can, and it needs Windows 11 or Server 2022.")
+	}
+	at := 0
+	for i, how := range hows {
+		if h.c.How == how {
+			at = i
+		}
+	}
+	pick := ui.NewSegSwitch(names, func(i int) {
+		h.c.How = hows[i]
+		if h.c.Table = ""; h.c.How == wpQuick {
+			h.c.Table = "GPT"
+		}
+		s.render()
+	})
+	pick.Active = at
+	card := mvCard(ptField("How", pick, hints[at], ui.ToneMuted))
+	if h.c.How == wpQuick {
+		card.Children = append(card.Children, s.tableCard().Children...)
+	}
+	return card
+}
+
 func (s *mvScreen) startPart() {
 	h := &s.part
 	if s.busy() || s.reading {
@@ -465,11 +556,24 @@ func (s *mvScreen) startPart() {
 			mvRest(300 * time.Millisecond)
 			st := s.eng.PartStatus()
 			if st.Running {
+				if st.Wipe.Running {
+					s.Post(func() {
+						// The page is drawn again only for the next step.
+						next := h.st.Wipe.Step != st.Wipe.Step || !h.st.Wipe.Running
+						if h.st = st; next && s.tab == mvTabParts {
+							s.render()
+							return
+						}
+						s.wipeNumbers()
+						s.stripNumbers()
+					})
+				}
 				continue
 			}
 			s.Post(func() {
 				h.watched, h.st = false, st
-				s.ends(mvTabParts, ptNames[st.Do], st.Error, false)
+				s.halting = false
+				s.ends(mvTabParts, ptNames[st.Do], st.Error, st.Wipe.Canceled)
 				if st.Error == "" && (h.c.Do == ptDelete || h.c.Do == ptErase) {
 					h.at = 0
 				}

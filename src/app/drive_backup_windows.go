@@ -45,7 +45,7 @@ func (m *mvWindows) BackupStop() { bkNow.stop(false) }
 
 // Backup starts what was asked for.
 func (m *mvWindows) Backup(ask bkAsk) error {
-	if m.Status().Running || m.ShiftStatus().Running || m.PartStatus().Running {
+	if m.Status().Running || m.ShiftStatus().Running || m.PartStatus().Running || m.LostStatus().Running {
 		return errors.New("Wait until the other work on the drives is finished")
 	}
 	j := &bkNow

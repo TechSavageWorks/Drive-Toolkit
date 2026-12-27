@@ -78,6 +78,7 @@ type mvScreen struct {
 	shift    shScreen
 	space    spScreen
 	part     ptScreen
+	lost     lpScreen
 	files    flScreen
 	live     acScreen
 	lock     ulScreen
@@ -273,7 +274,7 @@ func (s *mvScreen) read() {
 }
 
 func (s *mvScreen) busy() bool {
-	return s.st.Running || s.shift.st.Running || s.part.st.Running || s.space.clean.Cleaning || s.files.st.changing() || s.speed.st.Running || s.backup.st.Running || s.backup.doing != ""
+	return s.st.Running || s.shift.st.Running || s.part.st.Running || s.lost.st.Running || s.space.clean.Cleaning || s.files.st.changing() || s.speed.st.Running || s.backup.st.Running || s.backup.doing != ""
 }
 
 func (s *mvScreen) review() {

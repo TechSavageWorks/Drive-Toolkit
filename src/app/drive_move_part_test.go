@@ -123,7 +123,25 @@ func TestMovePartitionChecksTheReviewedDrive(t *testing.T) {
 		"not smaller":    func(f *mvFacts, c *ptChange) { c.Bytes = 900 * growGiB },
 		"odd size":       func(f *mvFacts, c *ptChange) { c.Bytes++ },
 		"extend":         func(f *mvFacts, c *ptChange) { c.Do = ptExtend },
-		"format as FAT":  func(f *mvFacts, c *ptChange) { c.Do, c.FS = ptFormat, "FAT32" },
+		"format as FAT":  func(f *mvFacts, c *ptChange) { c.Do, c.FS = ptFormat, "FAT" },
+		"tiny FAT32": func(f *mvFacts, c *ptChange) {
+			c.Do, c.FS = ptFormat, ptFAT32
+			f.disk(2).Parts[0].Bytes = growMiB
+			c.Disk = *f.disk(2)
+			c.Part = c.Disk.Parts[0]
+		},
+		"huge FAT32": func(f *mvFacts, c *ptChange) {
+			c.Do, c.FS = ptFormat, ptFAT32
+			f.disk(2).Parts[0].Bytes = 3 << 40
+			c.Disk = *f.disk(2)
+			c.Part = c.Disk.Parts[0]
+		},
+		"other table":    func(f *mvFacts, c *ptChange) { c.Do, c.Disk, c.Table = ptErase, *f.disk(6), "XYZ" },
+		"own on USB":     func(f *mvFacts, c *ptChange) { c.Do, c.Disk, c.How = ptErase, *f.disk(6), wpOwn },
+		"other erase":    func(f *mvFacts, c *ptChange) { c.Do, c.Disk, c.How = ptErase, *f.disk(6), "x" },
+		"wipe Windows":   func(f *mvFacts, c *ptChange) { c.Do, c.Disk, c.How = ptErase, *f.disk(0), wpAll },
+		"wipe by format": func(f *mvFacts, c *ptChange) { c.Do, c.FS, c.How = ptFormat, ptNTFS, wpAll },
+		"table on NTFS":  func(f *mvFacts, c *ptChange) { c.Table = "MBR" },
 		"long name":      func(f *mvFacts, c *ptChange) { c.Do, c.FS, c.Label = ptFormat, ptExFAT, "123456789012" },
 		"used letter":    func(f *mvFacts, c *ptChange) { c.Do, c.Letter = ptLetter, "D" },
 		"Windows' own":   func(f *mvFacts, c *ptChange) { c.Do, c.Disk = ptDelete, *f.disk(0); c.Part = c.Disk.Parts[2] },
