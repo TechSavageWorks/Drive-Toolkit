@@ -235,6 +235,9 @@ func TestMoveSpeedAgainstDiskSpd(t *testing.T) {
 				} else {
 					b, a = append(b, ours(test, way)), append(a, theirs(test, way))
 				}
+				// With the time, so that pairs measured while something else
+				// used the disk can be left out.
+				fmt.Printf("PAIR %s %s, %s: DiskSpd %s, ours %s\n", time.Now().Format("15:04:05"), name, test.code(), sdNumber(a[i].speed()), sdNumber(b[i].speed()))
 			}
 			x, _ := a.best()
 			y, _ := b.best()
