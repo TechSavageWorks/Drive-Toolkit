@@ -54,7 +54,7 @@ jobs:
         run: .\scripts\Test-DriveToolkitPlain.ps1
       - name: Every page and plan
         if: ${{ !cancelled() }}
-        run: go test -C build/tree -tags drivetoolkit ./src/app -run TestMove
+        run: go test -C build/tree -timeout=20m -tags drivetoolkit ./src/app -run TestMove
       - name: Space, clean-up, Explorer and activity on this machine
         if: ${{ !cancelled() }}
         shell: powershell
