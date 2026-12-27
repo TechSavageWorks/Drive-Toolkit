@@ -289,8 +289,13 @@ func TestMoveImagesForReal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		here, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
 		for i := range all {
-			if strings.EqualFold(all[i].File, file) {
+			// Windows gives the long name of a file that was opened by a short one.
+			if there, err := os.Stat(all[i].File); err == nil && os.SameFile(here, there) {
 				return &all[i]
 			}
 		}
