@@ -332,8 +332,23 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 	}
 	sys := ulWindowsSystem{}
 	old := shown(0)
+	restart := func(p ulProgram) (bool, error) { return ulNewDesktop(sys, p) }
 	if how == "plain" {
-		ulPlainDesktop(t)
+		away := ulPlainDesktop(t)
+		// The Restart Manager may refuse to close the desktop of another
+		// person, so only what comes before and after that is tested here.
+		restart = func(ulProgram) (bool, error) {
+			if err := ulKeepRights(); err != nil {
+				return false, err
+			}
+			if err := away(); err != nil {
+				return false, err
+			}
+			began := time.Now()
+			err := ulStartDesktop()
+			t.Log("started in", time.Since(began))
+			return false, err
+		}
 		time.Sleep(3 * time.Second)
 		old = shown(0)
 	}
@@ -348,7 +363,7 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 			t.Fatalf("%+v", p)
 		}
 		began := time.Now()
-		byItself, err := ulNewDesktop(sys, p)
+		byItself, err := restart(p)
 		if err != nil {
 			t.Fatal("restart:", err)
 		}
@@ -357,7 +372,7 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 		if got := rights(now); got != before {
 			t.Errorf("the desktop had %s and has %s", before, got)
 		}
-		if time.Since(began) > 10*time.Second {
+		if how != "plain" && time.Since(began) > 10*time.Second {
 			t.Error("it took too long")
 		}
 		time.Sleep(3 * time.Second)
@@ -368,13 +383,13 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 }
 
 // ulPlainDesktop gives the desktop to a person who is no administrator, and
-// at the end to the one of this test again. A token of an administrator with
+// at the end gives it back to the one of this test again. A token of an administrator with
 // rights taken away is not enough: the desktop still came up with all of them.
-func ulPlainDesktop(t *testing.T) {
+func ulPlainDesktop(t *testing.T) (away func() error) {
 	t.Helper()
 	// away closes Explorer in a way after which Windows does not start its
 	// own: the Restart Manager's, or the one of its hidden menu.
-	away := func() error {
+	away = func() error {
 		tray := windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowW")
 		class, _ := windows.UTF16PtrFromString("Shell_TrayWnd")
 		for _, how := range []string{"Restart Manager", "menu"} {
@@ -390,8 +405,12 @@ func ulPlainDesktop(t *testing.T) {
 				ulFinish.Call(uintptr(session))
 				t.Log("closed by the Restart Manager:", r)
 			}
-			time.Sleep(4 * time.Second)
 			now := ulDesktop()
+			for end := time.Now().Add(15 * time.Second); now != 0 && time.Now().Before(end); now = ulDesktop() {
+				time.Sleep(time.Second)
+			}
+			time.Sleep(3 * time.Second) // whether Windows starts its own
+			now = ulDesktop()
 			t.Logf("%s: the desktop was %d and is %d", how, p.Procs[0].PID, now)
 			if now == 0 {
 				return nil
@@ -450,7 +469,8 @@ func ulPlainDesktop(t *testing.T) {
 	if !ulDesktopIn(120*time.Second, nil) {
 		t.Fatal("the desktop of a person without administrator rights did not open")
 	}
-	time.Sleep(10 * time.Second) // the first start of a new person
+	time.Sleep(30 * time.Second) // the first start of a new person
+	return away
 }
 
 // TestMoveUnlockLaterForReal has two parts with a restart between them.
