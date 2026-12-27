@@ -68,9 +68,14 @@ func TestMoveSpeedForReal(t *testing.T) {
 				t.Errorf("%s, %s: %+v", test.code(), sdWayNames[way], s)
 			}
 			// Requests waiting = rate x wait: true for every such test, so the
-			// speed and the waits are checked against each other.
-			if q := b.iops() * b.Avg / 1e3; q > 0 && math.Abs(q/float64(test.Queue*test.Threads)-1) > 0.15 {
-				t.Errorf("%s, %s: %.2f requests were waiting", test.code(), sdWayNames[way], q)
+			// speed and the waits are checked against each other. Those still
+			// on their way when the time is over count in neither, and none of
+			// them waited longer than Max: on a drive that stalls just then,
+			// that part of the run is missing.
+			most := float64(test.Queue * test.Threads)
+			least := math.Min(0.85, 0.98-b.Max/1e3/b.Time) * most
+			if q := b.iops() * b.Avg / 1e3; q > 0 && (q < least || q > 1.15*most) {
+				t.Errorf("%s, %s: %.2f requests were waiting, not %.2f to %.2f: %+v", test.code(), sdWayNames[way], q, least, 1.15*most, b)
 			}
 		}
 	}

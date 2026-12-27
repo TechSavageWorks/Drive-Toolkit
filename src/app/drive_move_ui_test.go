@@ -112,6 +112,9 @@ func (e *mvFakeEngine) PathThere(string) bool         { return true }
 func (e *mvFakeEngine) PickFile(title, at string) (string, error) {
 	return e.PickFolder(title, at)
 }
+func (e *mvFakeEngine) ReadList(string) ([]byte, error) {
+	return []byte("Old name;New name\nBeach.mp4;Day at the beach\nNotes.txt;Plan.md\ngone.txt;x\n"), nil
+}
 func (e *mvFakeEngine) PickFolder(string, string) (string, error) {
 	if len(e.picks) == 0 {
 		return "", nil

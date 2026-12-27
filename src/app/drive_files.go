@@ -30,6 +30,7 @@ const (
 	flMakeLink = flToolCount + iota
 	flDropLinks
 	flAimLinks
+	flSyncTo // one folder into another; its card stands behind the first one
 	flDoCount
 )
 
@@ -47,6 +48,8 @@ type flItem struct {
 	When  time.Time // last changed
 	Born  time.Time
 	Taken time.Time // a photo, when it was asked for
+	Music *flMusic  // the same for music
+	Birth int64     // like Write, when it was made
 	Write int64     // when it was last written, as exact as Windows knows it
 	Dir   bool
 	ID    int64  // the same for two names of one file, 0 when not known
@@ -75,17 +78,26 @@ type flStep struct {
 	// A link at From: what it was and what it becomes, nil for none.
 	Was *flLink `json:"was,omitempty"`
 	Now *flLink `json:"now,omitempty"`
+	// From stays and To becomes a copy of it (drive_sync.go).
+	Copy *flNote `json:"copy,omitempty"`
+	// From gets other dates (drive_files_list.go).
+	Stamp *flDated `json:"stamp,omitempty"`
 }
 
 type flSkip struct{ Path, Why string }
 
 type flPlan struct {
 	Do    int
+	How   int // of a sync
 	Root  string
 	Dest  string
 	Steps []flStep
 	Skips []flSkip
-	Shown []flStep // new names in the order of the list; To is empty when not ticked
+	Off   map[string]bool // what the person has not ticked, by From
+	Took  []int           // how many files each sorting rule took
+	Rest  int             // files that no rule fits
+	Unfit []string        // rows of a list of names that fit nothing
+	Shown []flStep        // new names in the order of the list; To is empty when not ticked
 	Bytes int64
 	// Folders are made even when nothing goes into them, and Old ones are
 	// removed when nothing is left in them, deepest first.
@@ -100,7 +112,9 @@ type flPlan struct {
 
 func (p *flPlan) add(s flStep) {
 	p.Steps = append(p.Steps, s)
-	p.Bytes += s.Bytes
+	if p.Do != flSyncTo || s.Copy != nil { // setting aside takes no room
+		p.Bytes += s.Bytes
+	}
 }
 
 func flJoin(folder, name string) string {
@@ -144,7 +158,7 @@ const flAside = "Duplicates set aside"
 var flOwn = map[string]string{
 	"appdata": "Programs keep their settings here", "$recycle.bin": "The recycle bin", "system volume information": "Windows needs it",
 	"windowsapps": "Programs from the Microsoft Store", ".git": "A program keeps its data here", ".svn": "A program keeps its data here", ".hg": "A program keeps its data here", "node_modules": "A program keeps its data here", ".venv": "A program keeps its data here",
-	"$winreagent": "Windows needs it", "config.msi": "Windows needs it", "recovery": "Windows needs it", strings.ToLower(flAside): "Duplicates that were set aside",
+	"$winreagent": "Windows needs it", "config.msi": "Windows needs it", "recovery": "Windows needs it", strings.ToLower(flAside): "Duplicates that were set aside", strings.ToLower(flSyncAside): "What a sync replaced or removed",
 	"$windows.~bt": "Windows needs it", "$windows.~ws": "Windows needs it", "windows.old": "The earlier Windows. Remove it under Space, Clean up",
 }
 
@@ -310,10 +324,11 @@ const (
 	flByYear
 	flByMonth
 	flBySize
+	flByRules // the person's own (drive_files_rules.go)
 	flByCount
 )
 
-var flByNames = [flByCount]string{"Kind", "Ending", "Year", "Month", "Size"}
+var flByNames = [flByCount]string{"Kind", "Ending", "Year", "Month", "Size", "My rules"}
 
 // flFolderFor names the folder a file belongs in.
 func flFolderFor(i flItem, by int) string {
@@ -551,7 +566,7 @@ func flPlanTwins(root string, groups []flGroup, keep int) flPlan {
 // without leaves out what the person has not ticked.
 func (p flPlan) without(off map[string]bool) flPlan {
 	steps := p.Steps
-	p.Steps, p.Bytes = nil, 0
+	p.Steps, p.Bytes, p.Off = nil, 0, off
 	for _, s := range steps {
 		if !off[s.From] {
 			p.add(s)

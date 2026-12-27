@@ -14,6 +14,7 @@ import (
 )
 
 type spScreen struct {
+	want    string // a folder to show once the drives are listed
 	volumes []spVolume
 	loading bool
 	sized   bool     // names and sizes of all drives were read
@@ -246,6 +247,10 @@ func (s *mvScreen) openSpace(read, again bool) {
 				if again {
 					s.scanNow()
 				}
+			}
+			if want := h.want; want != "" {
+				h.want = ""
+				s.showFolder(want)
 			}
 			s.render()
 		})
