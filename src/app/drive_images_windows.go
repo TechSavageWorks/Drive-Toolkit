@@ -22,15 +22,11 @@ import (
 const (
 	imAccessChange = 0x00020000 // VIRTUAL_DISK_ACCESS_ATTACH_RW
 	imStays        = 0x00000004 // ATTACH_VIRTUAL_DISK_FLAG_PERMANENT_LIFETIME
-	imReadOnly     = 0x00000004 // DEPENDENT_DISK_FLAG_READ_ONLY
-	imHostOfDisk   = 0x00000003 // GET_STORAGE_DEPENDENCY_FLAG_HOST_VOLUMES | _DISK_HANDLE
+	imIsWritable   = 0x00070024 // IOCTL_DISK_IS_WRITABLE
 	imDeviceNumber = 0x002D1080 // IOCTL_STORAGE_GET_DEVICE_NUMBER
 )
 
-var (
-	imAllProc     = permVirtdiskDLL.NewProc("GetAllAttachedVirtualDiskPhysicalPaths")
-	imDependsProc = permVirtdiskDLL.NewProc("GetStorageDependencyInformation")
-)
+var imAllProc = permVirtdiskDLL.NewProc("GetAllAttachedVirtualDiskPhysicalPaths")
 
 func imError(code uintptr) error {
 	switch err := syscall.Errno(code); err {
@@ -79,6 +75,11 @@ func imAttach(file string, change bool) (string, error) {
 	if code, _, _ := permAttachVirtualDiskProc.Call(uintptr(h), 0, flags, 0, uintptr(unsafe.Pointer(&how)), 0); code != 0 {
 		return "", imError(code)
 	}
+	return imDrive(h)
+}
+
+// imDrive is Windows' name for the drive of an image that is open as one.
+func imDrive(h windows.Handle) (string, error) {
 	name := make([]uint16, 260)
 	bytes := uint32(len(name) * 2)
 	if code, _, _ := permGetVirtDiskPhysProc.Call(uintptr(h), uintptr(unsafe.Pointer(&bytes)), uintptr(unsafe.Pointer(&name[0]))); code != 0 {
@@ -150,75 +151,28 @@ func imLetters(device string) []string {
 	return out
 }
 
-// imFile finds the file behind a drive that Windows made from an image.
-func imFile(device string) (file string, readOnly bool, err error) {
-	name, err := windows.UTF16PtrFromString(device)
+// imFind asks Windows which drive an image is open as.
+func imFind(file string) (imImage, error) {
+	out := imImage{File: file, ReadOnly: true}
+	h, err := imOpen(file, virtualDiskAccessGetInfo)
 	if err != nil {
-		return "", false, err
-	}
-	h, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
-	if err != nil {
-		return "", false, err
+		return out, err
 	}
 	defer windows.CloseHandle(h)
-	const head, entry = 8, 64
-	room := make([]uint64, 1<<13) // the names lie behind the entries; keeps them aligned
-	*(*uint32)(unsafe.Pointer(&room[0])) = 2
-	used := uint32(0)
-	if code, _, _ := imDependsProc.Call(uintptr(h), imHostOfDisk, uintptr(len(room)*8), uintptr(unsafe.Pointer(&room[0])), uintptr(unsafe.Pointer(&used))); code != 0 {
-		return "", false, syscall.Errno(code)
+	if out.Device, err = imDrive(h); err != nil {
+		return out, err
 	}
-	raw := unsafe.Slice((*byte)(unsafe.Pointer(&room[0])), len(room)*8)
-	// An image can lie on the drive of another image. The nearest file is the
-	// one that is open here.
-	at, near := 0, uint32(0)
-	for i := 0; i < int(binary.LittleEndian.Uint32(raw[4:])) && head+(i+1)*entry <= len(raw); i++ {
-		if level := binary.LittleEndian.Uint32(raw[head+i*entry+28:]); at == 0 || level < near {
-			at, near = head+i*entry, level
-		}
+	if imKind(file) == imISO {
+		return out, nil
 	}
-	if at == 0 {
-		return "", false, errors.New("Windows named no file")
-	}
-	text := func(field int) string {
-		from := uintptr(binary.LittleEndian.Uint64(raw[at+field:]))
-		start := uintptr(unsafe.Pointer(&room[0]))
-		if from < start || from >= start+uintptr(len(raw)) {
-			return ""
-		}
-		var units []uint16
-		for i := int(from - start); i+1 < len(raw); i += 2 {
-			u := binary.LittleEndian.Uint16(raw[i:])
-			if u == 0 {
-				break
-			}
-			units = append(units, u)
-		}
-		return windows.UTF16ToString(units)
-	}
-	volume, inside := text(40), text(56)
-	if inside == "" {
-		return "", false, errors.New("Windows did not name the file")
-	}
-	root := strings.TrimSuffix(volume, `\`)
-	if strings.HasPrefix(volume, `\\?\Volume{`) {
-		if paths, err := imRoots(root + `\`); err == nil && len(paths) > 0 {
-			root = strings.TrimSuffix(paths[0], `\`)
-		}
-	}
-	return root + `\` + strings.TrimPrefix(inside, `\`), binary.LittleEndian.Uint32(raw[at:])&imReadOnly != 0, nil
-}
-
-func imRoots(volume string) ([]string, error) {
-	name, err := windows.UTF16PtrFromString(volume)
+	drive, err := imAsk(out.Device)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
-	out, n := make([]uint16, 4096), uint32(0)
-	if err := windows.GetVolumePathNamesForVolumeName(name, &out[0], uint32(len(out)), &n); err != nil {
-		return nil, err
-	}
-	return imList(out), nil
+	defer windows.CloseHandle(drive)
+	_, err = vmDeviceIoControl(drive, imIsWritable, nil, nil)
+	out.ReadOnly = err != nil
+	return out, nil
 }
 
 // imList takes texts apart that Windows returns one behind the other.
@@ -239,23 +193,25 @@ func imList(units []uint16) (out []string) {
 // Images lists the disk images that are open. It asks Windows and reads
 // nothing from a drive.
 func (m *mvWindows) Images() ([]imImage, error) {
-	devices, err := imDevices()
+	files, err := imFiles()
 	if err != nil {
 		return nil, err
 	}
 	var out []imImage
-	for _, device := range devices {
-		file, readOnly, err := imFile(device)
+	for _, file := range files {
+		image, err := imFind(file)
 		if err != nil {
 			continue // one that Windows or another program keeps for itself
 		}
-		out = append(out, imImage{File: file, Device: device, ReadOnly: readOnly, Letters: imLetters(device)})
+		image.Letters = imLetters(image.Device)
+		out = append(out, image)
 	}
 	return out, nil
 }
 
-// imDevices names every drive that Windows made from an image.
-func imDevices() ([]string, error) {
+// imFiles names every image that is open as a drive. What Windows calls their
+// physical paths here are the files, not the drives (seen 2026-12-27).
+func imFiles() ([]string, error) {
 	bytes := uint32(16384)
 	for try := 0; ; try++ {
 		names := make([]uint16, bytes/2+1)
@@ -312,7 +268,7 @@ func (m *mvWindows) ImageClose(image imImage) error {
 	}
 	defer m.app.endCriticalOperation()
 	// It may have been closed and another file opened in its place.
-	if file, _, err := imFile(image.Device); err != nil || !strings.EqualFold(file, image.File) {
+	if now, err := imFind(image.File); err != nil || !strings.EqualFold(now.Device, image.Device) {
 		return errors.New("This disk image is no longer open")
 	}
 	if n, ok := imNumber(image.Device); ok {

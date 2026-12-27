@@ -169,8 +169,8 @@ func TestMoveBackupForReal(t *testing.T) {
 		t.Fatal(image)
 	}
 	bkSameFiles(t, "The opened backup", want, bkFiles(t, n))
-	if _, err := m.BackupInfo(file); err == nil || !strings.Contains(err.Error(), "open as a drive") {
-		t.Fatal("an open backup is not explained:", err)
+	if again, err := m.BackupInfo(file); err != nil || again.Record.ID != info.Record.ID {
+		t.Fatal("a backup that is open for reading cannot be chosen:", err)
 	}
 	if err := m.ImageClose(image); err != nil {
 		t.Fatal(err)
@@ -295,11 +295,11 @@ func TestMoveImagesForReal(t *testing.T) {
 			}
 		}
 		t.Logf("open: %+v", all)
-		devices, err := imDevices()
-		t.Log(devices, err)
-		for _, device := range devices {
-			file, readOnly, err := imFile(device)
-			t.Log(device, file, readOnly, err)
+		files, err := imFiles()
+		t.Log(files, err)
+		for _, file := range files {
+			image, err := imFind(file)
+			t.Logf("%+v %v", image, err)
 		}
 		return nil
 	}
