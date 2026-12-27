@@ -172,6 +172,11 @@ func newMoveScreen(eng mvEngine, grow screens.API) *mvScreen {
 // Start opens the page that waits for something, and finishes the first start
 // on the new drive. No drive is read until a button is pressed (rule 461).
 func (s *mvScreen) Start() {
+	if s.shell.Rescue {
+		s.tab, s.backup.view, s.backup.loaded = mvTabBackup, bkViewRestore, true
+		s.render()
+		return
+	}
 	s.hhStart()
 	defer func() {
 		if a := s.shell.Ask; a.tab() == s.tab {
@@ -527,6 +532,9 @@ func (s *mvScreen) render() {
 	s.lock.on.Store(s.tab == mvTabUnlock)
 	health := s.tab == mvTabHealth && (s.speed.view != sdViewHealth || s.shell.Limited)
 	s.refresh.Hidden = s.tab == mvTabLive || s.tab == mvTabUnlock || health || s.page == mvPageCopy && s.tab == mvTabMove || closed && s.tab != mvTabSpace
+	if s.shell != nil && s.shell.Rescue {
+		s.refresh.Hidden = true // the page looks for the backups and the drives together
+	}
 	s.refresh.Disabled = s.reading || s.leaving || s.space.loading
 	s.refresh.Tooltip = ""
 	if s.tab != mvTabFiles {

@@ -48,6 +48,16 @@ func main() {
 		hhBackground()
 		return
 	}
+	if hasArgument(os.Args[1:], rsArg) {
+		if err := rsStarted(); err != nil {
+			messageBox(err.Error(), windowName, mbOK|mbIconError)
+			return
+		}
+		if err := runDriveToolkit(); err != nil {
+			messageBox(err.Error(), windowName, mbOK|mbIconError)
+		}
+		return // Windows Recovery then restarts the computer
+	}
 	// The copy that asked for this one closes first.
 	if pid := elevateWaitPID(os.Args[1:]); pid != 0 {
 		waitForProcessExit(pid, 60*time.Second)
@@ -237,17 +247,22 @@ func runDriveToolkit() error {
 	eng.record().bringOver(a.update.appDataRoot)
 	eng.record().note("Drive Toolkit %s opened %s.", appVersion, rights)
 	growSeen = eng.extended
-	go eng.speedSweep()
-	go eng.renewWatch()
+	var use mvEngine = eng
+	if rsHere {
+		use = rsEngine{eng}
+	} else {
+		go eng.speedSweep()
+		go eng.renewWatch()
+	}
 	var screen *mvScreen
-	api := mvGrowAPI{a, eng, func() { screen.Post(func() { screen.elevate(mvUpdateArg) }) }}
-	screen = newMoveScreen(eng, api)
+	api := mvGrowAPI{a, use, func() { screen.Post(func() { screen.elevate(mvUpdateArg) }) }}
+	screen = newMoveScreen(use, api)
 	var win *win32.Window
 	leave := false
 	quit := func() { leave = true; win.Close() }
 	prefs := mvLoadPrefs(a.update.settingsDir)
 	shell := &mvShell{Prefs: prefs, Upd: screens.NewUpdater(api), WindowsDark: mvDark, Quit: quit,
-		Limited: !a.admin, First: mvTabFrom(os.Args[1:]) + 1, Ask: exFrom(os.Args[1:]),
+		Limited: !a.admin && !rsHere, Rescue: rsHere, First: mvTabFrom(os.Args[1:]) + 1, Ask: exFrom(os.Args[1:]),
 		Menu: exMenu, SetMenu: exSetMenu,
 		Elevate:  func(args ...string) error { return mvElevate(args...) },
 		Show:     func(dark bool) { win.SetDark(dark); win.UI.SetTheme(look(dark)) },
@@ -268,7 +283,11 @@ func runDriveToolkit() error {
 		Placement:   at,
 		OnPlacement: func(p win32.Placement) { _ = prefs.set("placement", p) },
 		OnClose:     func() bool { return leave || screen.mayClose(a.closeRefusal()) },
-		OnFocus:     func() { _ = a.beginUpdateCheck(false, true) },
+		OnFocus: func() {
+			if !rsHere {
+				_ = a.beginUpdateCheck(false, true)
+			}
+		},
 		OnSettingChange: func() {
 			if win != nil {
 				screen.showTheme()
@@ -282,6 +301,9 @@ func runDriveToolkit() error {
 			a.update.exit = func() { w.Post(quit) }
 			screen.showTheme()
 			screen.Start()
+			if rsHere {
+				return // nothing is updated there
+			}
 			// The window is on screen and drawn: an update that started this
 			// copy may count as installed, and checks for the next one begin.
 			a.mu.Lock()

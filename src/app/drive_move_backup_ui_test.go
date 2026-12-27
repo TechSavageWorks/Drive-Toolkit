@@ -237,3 +237,15 @@ func TestMoveWindowDiskImages(t *testing.T) {
 		t.Fatal("a drive was read before a button was pressed")
 	}
 }
+
+func (e *mvFakeEngine) FindBackups() ([]rsFound, error) {
+	return []rsFound{{File: `E:\Backups\Example.vhdx`, Drive: "Example USB drive", Info: bkExampleInfo(`E:\Backups\Example.vhdx`)}}, nil
+}
+func (e *mvFakeEngine) Leave(restart bool) error { e.gone = append(e.gone, restart); return nil }
+func (e *evEngine) FindBackups() ([]rsFound, error) {
+	e.did("find backups")
+	return e.mvFakeEngine.FindBackups()
+}
+func (e *evEngine) Leave(restart bool) error {
+	return e.did(map[bool]string{true: "restart", false: "turn off"}[restart])
+}

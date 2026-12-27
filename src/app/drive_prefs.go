@@ -88,6 +88,9 @@ type mvShell struct {
 	// First is the page to open with, Pending one where something waits to be
 	// finished; both count from 1, and 0 is none.
 	First, Pending int
+	// Rescue says that a rescue drive started this computer: the window only
+	// restores and checks backups.
+	Rescue bool
 	// Ask is what Explorer's menu, or the copy before this one, was about.
 	Ask exAsk
 	// Menu says whether Explorer's menu has the entries, and the program they
@@ -174,6 +177,9 @@ func (s *mvScreen) attach(h *mvShell) {
 		b.Size, b.Radius = 32, 6
 	}
 	s.head.Children = append(s.head.Children, s.look, gear)
+	if h.Rescue {
+		s.rescueHead(gear)
+	}
 	room := &mvBannerRoom{ui.VBox(0, h.Upd.Banner)}
 	room.Style.Padding = ui.Sym(0, 20)
 	s.Children = append([]ui.Widget{s.head, room}, s.Children[1:]...)
@@ -223,9 +229,15 @@ func (s *mvScreen) mayClose(refusal string) bool {
 		} else if st.Do == bkRestore {
 			title = "Stop the restore and close?"
 			text = "A backup is still being restored. " + mvIf(st.Erased, "The drive cannot be used yet. To finish it, restore the same backup to it again: what is already written is kept.") + mvIf(!st.Erased, "The drive has not been changed yet.")
+		} else if st.Do == bkStick {
+			title = "Stop making the rescue drive and close?"
+			text = mvIf(st.Erased, "The USB drive is already erased and cannot be used until you make the rescue drive again.") + mvIf(!st.Erased, "The USB drive has not been changed yet.")
 		}
 	case s.backup.doing != "":
 		title, text = "Not yet", s.backup.doing+" takes a moment. Close Drive Toolkit after that."
+	case h.Rescue:
+		title, yes = "Restart the computer?", "Restart"
+		text = "Take the rescue drive out, so that the computer starts from its own drive."
 	default:
 		return true
 	}

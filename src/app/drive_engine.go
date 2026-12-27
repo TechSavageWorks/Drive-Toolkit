@@ -109,6 +109,10 @@ type mvEngine interface {
 	BackupStop()
 	BackupStatus() bkStatus
 	BackupInfo(path string) (bkInfo, error)
+	// On a computer started from a rescue drive (rule 1020): the backups on all
+	// connected drives, newest first, and the way out.
+	FindBackups() ([]rsFound, error)
+	Leave(restart bool) error
 	PickImage(title, at string, all bool) (string, error)
 
 	// Disk images that Windows shows as drives (rule 1015).

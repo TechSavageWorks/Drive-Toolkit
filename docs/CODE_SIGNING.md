@@ -1,6 +1,6 @@
 # Code signing (Azure Artifact Signing)
 
-`drive-toolkit.yml` signs `Drive-Toolkit.exe` and, before the build, the two scripts it runs: `src/app/Move-WindowsDrive.ps1` and `shared/src/app/Expand-WindowsDrive.ps1` (in the checkout only). It uses the same account as the other TechSavageWorks programs:
+`drive-toolkit.yml` signs `Drive-Toolkit.exe` and, before the build, the three scripts it runs: `src/app/Move-WindowsDrive.ps1`, `src/app/New-RescueDrive.ps1` and `shared/src/app/Expand-WindowsDrive.ps1` (in the checkout only). It uses the same account as the other TechSavageWorks programs:
 
 - Endpoint `https://eus.codesigning.azure.net`, account `networktoolkit-signing`, certificate profile `jpaull-codesign`
 - Microsoft's `sign` .NET tool, pinned in `SIGN_TOOL_VERSION`; timestamp `http://timestamp.acs.microsoft.com`, SHA-256

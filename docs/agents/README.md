@@ -51,3 +51,4 @@ In rules 440 to 499 "the app" is Server Inventory and Migration Manager, and `re
 | [1013](rules/1011-1020.md#rule-1013) | A backup holds a whole drive in one VHDX file, read back before it gets its name |
 | [1014](rules/1011-1020.md#rule-1014) | A restore checks the backup first, goes on after an interruption, and never puts two copies of one Windows in use |
 | [1015](rules/1011-1020.md#rule-1015) | Disk images open as drives, for reading only unless asked otherwise |
+| [1020](rules/1011-1020.md#rule-1020) | The rescue USB drive: made from this computer's Windows Recovery, restores without PowerShell |
