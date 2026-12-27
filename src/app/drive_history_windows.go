@@ -64,7 +64,9 @@ func (m *mvWindows) keepHealth(disks []mvDisk) {
 				for k := range all {
 					if all[k].Key == who.Key {
 						past := all[k]
-						disks[i].Past = &past
+						check := *d.Check // the window may be reading the old one
+						check.Past = &past
+						disks[i].Check = &check
 					}
 				}
 			}

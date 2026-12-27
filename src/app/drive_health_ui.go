@@ -109,14 +109,14 @@ func (s *mvScreen) healthPage() []ui.Widget {
 			}
 			card.Children = append(card.Children, mvText(why, 12.5, ui.WeightNormal, ui.ToneMuted))
 		}
-		if d.Past != nil && !asking {
-			if text, worse := d.Past.since(); text != "" {
+		if h.Past != nil && !asking {
+			if text, worse := h.Past.since(); text != "" {
 				line := mvText(text, 12.5, ui.WeightNormal, ui.ToneMuted)
 				if worse {
 					line.Tone = ui.ToneWarn
 				}
 				line.Grow, line.Shrink = 1, true
-				key := d.Past.Key
+				key := h.Past.Key
 				card.Children = append(card.Children, ui.HBox(12, line, ui.NewLinkButton("Show history", func() { s.speed.hh.key = key; s.pickView(sdViewHistory) })))
 			}
 		}
