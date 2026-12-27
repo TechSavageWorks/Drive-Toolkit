@@ -298,7 +298,11 @@ func rsSame(ctx context.Context, from, to string, step func(string, int64)) erro
 		return err
 	}
 	defer in.Close()
-	h, _, err := flOpen(to, windows.FILE_FLAG_NO_BUFFERING)
+	name, err := windows.UTF16PtrFromString(to)
+	if err != nil {
+		return err
+	}
+	h, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_NO_BUFFERING, 0)
 	if err != nil {
 		return fmt.Errorf("reading the USB drive: %w", err)
 	}
@@ -367,7 +371,7 @@ func rsLook() (mvFacts, error) {
 			continue
 		}
 		device, _ := vmStorageDescriptor(h)
-		d := mvDisk{Number: n, Name: strings.TrimSpace(strings.TrimSpace(info.Vendor) + " " + strings.TrimSpace(info.Product)), Serial: strings.TrimSpace(info.Serial), Bus: device.Bus,
+		d := mvDisk{Number: n, Name: strings.TrimSpace(strings.TrimSpace(info.Vendor) + " " + strings.TrimSpace(info.Product)), Serial: strings.TrimSpace(info.Serial), Bus: rsBus(device.Bus),
 			Bytes: info.Size, Sector: info.SectorSize, Style: "RAW", Offline: info.Offline}
 		d.UniqueID = vmNonEmpty(d.Serial, info.Identity())
 		d.ReadOnly = rsReadOnly(h)
@@ -383,6 +387,16 @@ func rsLook() (mvFacts, error) {
 		return f, errors.New("Windows Recovery shows no drive. It may lack the driver of this computer's storage controller")
 	}
 	return f, nil
+}
+
+// rsBus gives a connection the name that Windows' own list of drives uses.
+func rsBus(name string) string {
+	for number, other := range replWindowsBusNames {
+		if other == name && lkBuses[int64(number)] != "" {
+			return lkBuses[int64(number)]
+		}
+	}
+	return vmNonEmpty(name, lkBuses[0])
 }
 
 func rsReadOnly(h windows.Handle) bool {
