@@ -10,11 +10,12 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 ## Latest release
 
-**0.9.0**, 2026-12-27, tag `v0.9.0` on commit `5ba033b`. SHA-256 of `Drive-Toolkit.exe`: `4a62036c171d6f3ca9a77576f1fad4212c38f3aa112c6c10ee8d0391006048c4`.
+**0.9.1**, 2026-12-27, tag `v0.9.1` on commit `d2eaad5`. SHA-256 of `Drive-Toolkit.exe`: `a5d984654a944dcfaec521ed1b7d0049930e55146cfcf3e7f880534bb4add97b`.
 
-- Passed before it was published: the Windows checks with virtual disks (run 52092737066), a whole Windows move in a VM on the same code (run 52087065481), signing, and the update between two signed versions (run 52101714765).
-- Passed afterwards, on the published version (run 52101714765): the update of an older copy, every button, the tools on virtual disks, drives that must be left alone, a whole Windows moved, and a whole Windows backed up and restored. The step "Every page and plan" there ran into Go's limit of 10 minutes; all of it had passed on the same code before the release, and the step has 20 minutes now.
-- Never tried on real hardware: an NVMe drive's own erase, a stick that claims more room than it has, and the background check on NVMe and SATA drives without administrator rights.
+- Passed before it was published: the Windows checks with virtual disks on the same program (run 52151661906), a start from a rescue drive with a restore of Windows in a VM (run 52151661855), signing, and the update between two signed versions (run 52158342331).
+- Passed afterwards: the update of an older copy from the published release. The full test of the published version, with a whole Windows move, is in the same run 52158342331; look there for its result.
+- 0.9.0 (tag `v0.9.0`, commit `5ba033b`) passed its full test, with a whole Windows moved and one backed up and restored (runs 52101714765 and 52108844068).
+- Never tried on real hardware: the rescue drive with a real USB stick on a real computer, an NVMe drive's own erase, a stick that claims more room than it has, and the background check on NVMe and SATA drives without administrator rights.
 
 ## Independent of the other program
 
