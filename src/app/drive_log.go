@@ -254,6 +254,8 @@ func dlFiles(p flPlan) string {
 	switch {
 	case p.Do >= 0 && p.Do < flToolCount:
 		what = flToolNames[p.Do]
+	case p.Do == flSyncTo:
+		what = flSyncName
 	case p.Do == flMakeLink:
 		what = "Create a link"
 	case p.Do == flDropLinks:
@@ -293,6 +295,8 @@ func dlSteps(p flPlan) string {
 			out.WriteString("  link to  " + s.Now.To)
 		case s.Was != nil:
 			out.WriteString("  link removed")
+		case s.Copy != nil:
+			out.WriteString("  copied to  " + s.To)
 		case s.To != "":
 			out.WriteString("  to  " + s.To)
 		default:

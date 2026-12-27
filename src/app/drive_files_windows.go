@@ -502,6 +502,77 @@ func (w flWindows) Across(ctx context.Context, from, to string, count func(int64
 	return nil
 }
 
+// flLooks says whether a file still has the size and date it had.
+func flLooks(i windows.ByHandleFileInformation, bytes, write int64) bool {
+	return flSize(i) == bytes && flSameTime(flTicks(i.LastWriteTime), write)
+}
+
+func flTicks(t windows.Filetime) int64 {
+	return int64(t.HighDateTime)<<32 | int64(t.LowDateTime)
+}
+
+func (w flWindows) Put(ctx context.Context, from, to string, bytes, write int64, count func(int64)) error {
+	h, now, err := flOpen(from, 0)
+	if err != nil {
+		return err
+	}
+	windows.CloseHandle(h)
+	if !flLooks(now, bytes, write) {
+		return errFlChanged
+	}
+	was, err := w.copy(ctx, from, to, false, count)
+	if err != nil {
+		return err
+	}
+	if !flLooks(was, bytes, write) {
+		err = errFlChanged
+	} else {
+		err = flStamp(to, &was.CreationTime, &was.LastWriteTime)
+	}
+	if err != nil {
+		_ = w.Delete(to)
+	}
+	return err
+}
+
+func (w flWindows) Unput(ctx context.Context, from, to string, bytes, write int64) error {
+	part, err := flLong(to + flPartial)
+	if err != nil {
+		return err
+	}
+	_ = windows.SetFileAttributes(part, windows.FILE_ATTRIBUTE_NORMAL)
+	if err := windows.DeleteFile(part); err != nil && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) && !errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+		return flUse(err)
+	}
+	if !w.Exists(to) {
+		return nil
+	}
+	h, copied, err := flOpen(to, 0)
+	if err != nil {
+		return err
+	}
+	windows.CloseHandle(h)
+	if !flLooks(copied, bytes, write) {
+		return errFlNewer
+	}
+	if !w.Exists(from) {
+		return errFlOnly
+	}
+	h, original, err := flOpen(from, 0)
+	if err != nil {
+		return err
+	}
+	windows.CloseHandle(h)
+	if !flLooks(original, bytes, write) {
+		return errFlOnly
+	}
+	p, err := flLong(to)
+	if err != nil {
+		return err
+	}
+	return flRemove(p, copied)
+}
+
 // copy leaves the original where it is and gives what it was when it was read.
 // With more, further files follow and Settle makes all of them last.
 func (w flWindows) copy(ctx context.Context, from, to string, more bool, count func(int64)) (was windows.ByHandleFileInformation, err error) {

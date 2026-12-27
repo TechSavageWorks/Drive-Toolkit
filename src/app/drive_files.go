@@ -30,6 +30,7 @@ const (
 	flMakeLink = flToolCount + iota
 	flDropLinks
 	flAimLinks
+	flSyncTo // one folder into another; its card stands behind the first one
 	flDoCount
 )
 
@@ -75,17 +76,21 @@ type flStep struct {
 	// A link at From: what it was and what it becomes, nil for none.
 	Was *flLink `json:"was,omitempty"`
 	Now *flLink `json:"now,omitempty"`
+	// From stays and To becomes a copy of it (drive_sync.go).
+	Copy *flNote `json:"copy,omitempty"`
 }
 
 type flSkip struct{ Path, Why string }
 
 type flPlan struct {
 	Do    int
+	How   int // of a sync
 	Root  string
 	Dest  string
 	Steps []flStep
 	Skips []flSkip
-	Shown []flStep // new names in the order of the list; To is empty when not ticked
+	Off   map[string]bool // what the person has not ticked, by From
+	Shown []flStep        // new names in the order of the list; To is empty when not ticked
 	Bytes int64
 	// Folders are made even when nothing goes into them, and Old ones are
 	// removed when nothing is left in them, deepest first.
@@ -100,7 +105,9 @@ type flPlan struct {
 
 func (p *flPlan) add(s flStep) {
 	p.Steps = append(p.Steps, s)
-	p.Bytes += s.Bytes
+	if p.Do != flSyncTo || s.Copy != nil { // setting aside takes no room
+		p.Bytes += s.Bytes
+	}
 }
 
 func flJoin(folder, name string) string {
@@ -144,7 +151,7 @@ const flAside = "Duplicates set aside"
 var flOwn = map[string]string{
 	"appdata": "Programs keep their settings here", "$recycle.bin": "The recycle bin", "system volume information": "Windows needs it",
 	"windowsapps": "Programs from the Microsoft Store", ".git": "A program keeps its data here", ".svn": "A program keeps its data here", ".hg": "A program keeps its data here", "node_modules": "A program keeps its data here", ".venv": "A program keeps its data here",
-	"$winreagent": "Windows needs it", "config.msi": "Windows needs it", "recovery": "Windows needs it", strings.ToLower(flAside): "Duplicates that were set aside",
+	"$winreagent": "Windows needs it", "config.msi": "Windows needs it", "recovery": "Windows needs it", strings.ToLower(flAside): "Duplicates that were set aside", strings.ToLower(flSyncAside): "What a sync replaced or removed",
 	"$windows.~bt": "Windows needs it", "$windows.~ws": "Windows needs it", "windows.old": "The earlier Windows. Remove it under Space, Clean up",
 }
 
@@ -551,7 +558,7 @@ func flPlanTwins(root string, groups []flGroup, keep int) flPlan {
 // without leaves out what the person has not ticked.
 func (p flPlan) without(off map[string]bool) flPlan {
 	steps := p.Steps
-	p.Steps, p.Bytes = nil, 0
+	p.Steps, p.Bytes, p.Off = nil, 0, off
 	for _, s := range steps {
 		if !off[s.From] {
 			p.add(s)

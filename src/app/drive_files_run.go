@@ -49,6 +49,13 @@ type flDisk interface {
 	// Drop removes what an ended program left of a copy: the unfinished
 	// file, and the finished one when it is the same as the original.
 	Drop(ctx context.Context, copied, original string) error
+	// Put copies a file and leaves the original, which must still have this
+	// size and date. The copy is read back and compared like that of Across,
+	// and takes the rights of its new folder.
+	Put(ctx context.Context, from, to string, bytes, write int64, count func(int64)) error
+	// Unput removes such a copy again, and what an ended program left of it,
+	// when both files still have that size and date.
+	Unput(ctx context.Context, from, to string, bytes, write int64) error
 	MakeDir(path string) error
 	RemoveDir(path string) error // only an empty one
 
@@ -90,6 +97,12 @@ type flStatus struct {
 	Look     *flLook
 	Groups   []flGroup
 	Links    []flFound
+	// Of a sync: the other folder, and what looks alike but is not.
+	Other  *flLook
+	Differ map[string]bool
+	// After it: whether both were compared again, and what still differs.
+	Checked bool
+	Left    int
 }
 
 // changing says whether files are being given new places right now.
@@ -153,10 +166,12 @@ func (j *flJob) finish(ctx context.Context, err error) {
 type flAsk struct {
 	Root  string
 	Do    int
-	Least int64 // the smallest duplicates that matter
-	Whole bool  // the whole folder moves, with everything in it
-	Taken int   // the photos to ask when they were taken
-	Links bool  // only the links
+	Least int64  // the smallest duplicates that matter
+	Whole bool   // the whole folder moves, with everything in it
+	Taken int    // the photos to ask when they were taken
+	Links bool   // only the links
+	To    string // the other folder of a sync
+	Exact bool   // its files are compared byte by byte
 }
 
 const flHead = 64 << 10
@@ -170,6 +185,17 @@ func (j *flJob) look(ctx context.Context, d flDisk, ask flAsk) error {
 			return err
 		}
 		j.set(func(st *flStatus) { st.Links = found })
+		return ctx.Err()
+	}
+	if ask.Do == flSyncTo {
+		if err := flSyncPlaces(d.Guard(), flSync{From: ask.Root, To: ask.To}); err != nil {
+			return err
+		}
+		a, b, differ, err := j.lookBoth(ctx, d, ask.Root, ask.To, ask.Exact)
+		if err != nil {
+			return err
+		}
+		j.set(func(st *flStatus) { st.Look, st.Other, st.Differ = &a, &b, differ })
 		return ctx.Err()
 	}
 	root, closed := ask.Root, d.Guard().closed
@@ -478,15 +504,18 @@ func (j *flJob) run(ctx context.Context, d flDisk, p flPlan, folder string, now 
 			st.OfBytes = 2 * p.Bytes // written and read back
 		} else if p.Do == flTwins {
 			st.OfBytes = p.Bytes
+		} else if p.Do == flSyncTo {
+			st.OfBytes = 2 * p.Bytes // what is set aside is not counted in it
 		}
 	})
 	if across {
-		free, err := d.Free(p.Dest)
-		if err != nil {
+		if err := flEnough(d, p.Dest, p.Bytes, len(p.Steps), "Nothing was moved"); err != nil {
 			return err
 		}
-		if need := p.Bytes + int64(len(p.Steps))*4096 + 64*growMiB; free < need {
-			return fmt.Errorf("There is not enough room: %s are needed and %s are free. Nothing was moved", spSize(need), spSize(free))
+	}
+	if p.Do == flSyncTo {
+		if err := flEnough(d, p.Dest, p.Bytes, len(p.Steps), "Nothing was copied"); err != nil {
+			return err
 		}
 	}
 	note, err := flOpenJournal(folder, p, now)
@@ -535,7 +564,13 @@ func (j *flJob) run(ctx context.Context, d flDisk, p flPlan, folder string, now 
 		if err == nil && s.To != "" && s.Now == nil {
 			err = folderFor(flParent(s.To))
 		}
-		if err == nil {
+		if err == nil && s.Copy != nil {
+			err = j.syncStep(ctx, d, note, s, folderFor, count)
+			var lost *flNoRecord
+			if errors.As(err, &lost) {
+				return err
+			}
+		} else if err == nil {
 			if err := note.write(flLine{flStep: s}); err != nil {
 				return fmt.Errorf("The record for undoing could not be written, so it stopped here: %w", err)
 			}
@@ -577,6 +612,9 @@ func (j *flJob) run(ctx context.Context, d flDisk, p flPlan, folder string, now 
 				return err
 			}
 		}
+	}
+	if p.Do == flSyncTo {
+		j.checkSync(ctx, d, p)
 	}
 	return nil
 }
@@ -652,6 +690,9 @@ func flBack(ctx context.Context, d flDisk, l flLine, last bool) error {
 			return d.Relink(l.From, nil, l.Was)
 		}
 		return d.Relink(l.From, l.Now, l.Was)
+	}
+	if l.Copy != nil {
+		return flUnput(ctx, d, l)
 	}
 	from := d.Exists(l.From)
 	if l.Dir && l.To == "" {

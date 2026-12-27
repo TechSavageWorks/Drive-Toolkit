@@ -634,5 +634,8 @@ func (h *flScreen) verb() string {
 			return "Move back"
 		}
 	}
+	if h.do == flSyncTo {
+		return "Copy"
+	}
 	return []string{"Move", "Sort", "Rename", "Set aside", "Remove"}[h.do]
 }

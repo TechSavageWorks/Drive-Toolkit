@@ -224,9 +224,7 @@ func (f *flFake) Look(_ context.Context, root string, closed func(string) string
 			i.Dir, i.Why = l.Dir, flWhyLink
 		} else if !i.Dir {
 			i.Bytes = int64(len(f.all[k]))
-			for _, c := range f.all[k] {
-				i.Write = i.Write*31 + int64(c)
-			}
+			i.Write = flWritten(f.all[k])
 		}
 		if closed(k) == "" {
 			l.Items = append(l.Items, i)
@@ -310,6 +308,36 @@ func (f *flFake) Drop(_ context.Context, copied, original string) error {
 		delete(f.all, k)
 	}
 	return nil
+}
+func flWritten(c string) (n int64) {
+	for _, r := range c {
+		n = n*31 + int64(r)*1e8
+	}
+	return n
+}
+func (f *flFake) looks(p string, bytes, write int64) bool {
+	c := f.all[f.key(p)]
+	return f.key(p) != "" && int64(len(c)) == bytes && flWritten(c) == write
+}
+func (f *flFake) Put(ctx context.Context, from, to string, bytes, write int64, count func(int64)) error {
+	if !f.looks(from, bytes, write) {
+		return errFlChanged
+	}
+	err := f.Carry(ctx, from, to, count)
+	f.loose = false
+	return err
+}
+func (f *flFake) Unput(_ context.Context, from, to string, bytes, write int64) error {
+	switch {
+	case f.key(to) == "":
+		return nil
+	case !f.looks(to, bytes, write):
+		return errFlNewer
+	case !f.looks(from, bytes, write):
+		return errFlOnly
+	}
+	delete(f.all, f.key(to))
+	return f.did()
 }
 func (f *flFake) MakeDir(p string) error {
 	if f.key(p) != "" {
@@ -795,6 +823,12 @@ func (c *flCrash) Across(ctx context.Context, a, b string, count func(int64)) er
 		}
 	})
 }
+func (c *flCrash) Put(ctx context.Context, a, b string, bytes, write int64, count func(int64)) error {
+	return c.end(func() error { return c.flFake.Put(ctx, a, b, bytes, write, count) }, nil)
+}
+func (c *flCrash) Unput(ctx context.Context, a, b string, bytes, write int64) error {
+	return c.end(func() error { return c.flFake.Unput(ctx, a, b, bytes, write) }, nil)
+}
 func (c *flCrash) MakeDir(p string) error {
 	return c.end(func() error { return c.flFake.MakeDir(p) }, nil)
 }
@@ -841,6 +875,10 @@ func TestMoveFilesSurviveAnEndAnywhere(t *testing.T) {
 			return flPlanRename(l, flTestGuard(), flRule{Changes: []flChange{{Do: flcNumber, Where: flInstead, Start: 1}}, Deep: true, What: flBoth}, nil, flNow)
 		},
 		"empty": func(l flLook) (flPlan, error) { return flPlanEmpty(l, flTestGuard()) },
+		"sync": func(l flLook) (flPlan, error) {
+			to, _ := flStart(flSyncStart...).Look(context.Background(), `E:\Copy`, func(string) string { return "" }, func(int) {})
+			return flPlanSync(l, to, flTestGuard(), flIdentical, nil, flNow)
+		},
 		"links": func(l flLook) (flPlan, error) {
 			p := flPlan{Do: flAimLinks, Root: l.Root}
 			for at, to := range map[string]string{`D:\S\l1`: `E:\x`, `D:\S\l2`: ""} {
@@ -863,6 +901,9 @@ func TestMoveFilesSurviveAnEndAnywhere(t *testing.T) {
 					f := flStart(start...)
 					if name == "links" {
 						f = flStart(append(start, `D:\S\l1=@D:\old`, `D:\S\l2=@D:\old`)...)
+					}
+					if name == "sync" {
+						f = flStart(append(start, flSyncStart...)...)
 					}
 					before, folder := f.copy(), t.TempDir()
 					want := map[string]int{}
