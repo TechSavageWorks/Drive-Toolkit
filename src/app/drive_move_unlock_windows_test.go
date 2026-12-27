@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -366,8 +367,9 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 	}
 }
 
-// ulPlainDesktop gives the desktop the rights of a person who is no
-// administrator, and at the end those of this test again.
+// ulPlainDesktop gives the desktop to a person who is no administrator, and
+// at the end to the one of this test again. A token of an administrator with
+// rights taken away is not enough: the desktop still came up with all of them.
 func ulPlainDesktop(t *testing.T) {
 	t.Helper()
 	// away closes Explorer in a way after which Windows does not start its
@@ -397,53 +399,58 @@ func ulPlainDesktop(t *testing.T) {
 		}
 		return fmt.Errorf("Windows starts its own desktop again")
 	}
-	swap := func(token windows.Token) error {
-		if err := away(); err != nil {
-			return err
-		}
-		windir := os.Getenv("SystemRoot")
-		if err := ulRunAs(token, windir+`\explorer.exe`, windir); err != nil {
-			return err
-		}
-		if !ulDesktopIn(30*time.Second, nil) {
-			return ulNoDesktop{}
-		}
-		return nil
+	const user = "dtplain"
+	password := fmt.Sprintf("Dt!%d-%d", time.Now().UnixNano(), os.Getpid())
+	if out, err := exec.Command("net.exe", "user", user, password, "/add").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
 	}
-	var mine windows.Token
-	const all = 0xF01FF // TOKEN_ALL_ACCESS
-	if err := windows.OpenProcessToken(windows.CurrentProcess(), all, &mine); err != nil {
-		t.Fatal(err)
-	}
-	advapi := windows.NewLazySystemDLL("advapi32.dll")
-	var level uintptr
-	var plain windows.Token
-	// SAFER_SCOPEID_USER, SAFER_LEVELID_NORMALUSER, SAFER_LEVEL_OPEN
-	if ok, _, err := advapi.NewProc("SaferCreateLevel").Call(2, 0x20000, 1, uintptr(unsafe.Pointer(&level)), 0); ok == 0 {
-		t.Fatal(err)
-	}
-	if ok, _, err := advapi.NewProc("SaferComputeTokenFromLevel").Call(level, uintptr(mine), uintptr(unsafe.Pointer(&plain)), 0, 0); ok == 0 {
-		t.Fatal(err)
-	}
-	advapi.NewProc("SaferCloseLevel").Call(level)
-	medium, err := windows.CreateWellKnownSid(windows.WinMediumLabelSid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	label := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: medium, Attributes: windows.SE_GROUP_INTEGRITY}}
-	if err := windows.SetTokenInformation(plain, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil {
-		t.Fatal(err)
-	}
+	windir := os.Getenv("SystemRoot")
 	t.Cleanup(func() {
-		if err := swap(mine); err != nil {
-			t.Error("the desktop of before:", err)
+		defer exec.Command("net.exe", "user", user, "/delete").Run()
+		var mine, again windows.Token
+		if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY, &mine); err != nil {
+			t.Error(err)
+			return
 		}
-		plain.Close()
-		mine.Close()
+		defer mine.Close()
+		if err := windows.DuplicateTokenEx(mine, 0xF01FF, nil, windows.SecurityImpersonation, windows.TokenPrimary, &again); err != nil {
+			t.Error(err)
+			return
+		}
+		defer again.Close()
+		if err := away(); err != nil {
+			t.Error(err)
+		} else if err := ulRunAs(again, windir+`\explorer.exe`, windir); err != nil || !ulDesktopIn(60*time.Second, nil) {
+			t.Error("the desktop of before did not come back:", err)
+		}
 	})
-	if err := swap(plain); err != nil {
+	if err := away(); err != nil {
 		t.Fatal(err)
 	}
+	var keep []*uint16
+	text := func(s string) uintptr {
+		p, err := windows.UTF16PtrFromString(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keep = append(keep, p)
+		return uintptr(unsafe.Pointer(p))
+	}
+	start := windows.StartupInfo{}
+	start.Cb = uint32(unsafe.Sizeof(start))
+	var made windows.ProcessInformation
+	ok, _, err := windows.NewLazySystemDLL("advapi32.dll").NewProc("CreateProcessWithLogonW").Call(text(user), text("."), text(password), 1, // with a profile
+		text(windir+`\explorer.exe`), 0, 0, 0, text(windir), uintptr(unsafe.Pointer(&start)), uintptr(unsafe.Pointer(&made)))
+	runtime.KeepAlive(keep)
+	if ok == 0 {
+		t.Fatal("Explorer of another person:", err)
+	}
+	windows.CloseHandle(made.Thread)
+	windows.CloseHandle(made.Process)
+	if !ulDesktopIn(120*time.Second, nil) {
+		t.Fatal("the desktop of a person without administrator rights did not open")
+	}
+	time.Sleep(10 * time.Second) // the first start of a new person
 }
 
 // TestMoveUnlockLaterForReal has two parts with a restart between them.
