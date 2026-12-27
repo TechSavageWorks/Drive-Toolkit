@@ -70,6 +70,7 @@ func (s *mvScreen) healthPage() []ui.Widget {
 		return []ui.Widget{s.waiting()}
 	}
 	page := []ui.Widget{mvText("What each drive says about its own condition. Nothing on the drives is changed.", 13, ui.WeightNormal, ui.ToneMuted)}
+	page = append(s.hhMessage(), page...)
 	for _, d := range s.facts.Disks {
 		d := d
 		h := hpEmpty()
@@ -107,6 +108,17 @@ func (s *mvScreen) healthPage() []ui.Widget {
 				why = "The USB adapter (" + h.Adapter + ") passes no health report on, as many do. Inside the computer the drive can be asked directly."
 			}
 			card.Children = append(card.Children, mvText(why, 12.5, ui.WeightNormal, ui.ToneMuted))
+		}
+		if d.Past != nil && !asking {
+			if text, worse := d.Past.since(); text != "" {
+				line := mvText(text, 12.5, ui.WeightNormal, ui.ToneMuted)
+				if worse {
+					line.Tone = ui.ToneWarn
+				}
+				line.Grow, line.Shrink = 1, true
+				key := d.Past.Key
+				card.Children = append(card.Children, ui.HBox(12, line, ui.NewLinkButton("Show history", func() { s.speed.hh.key = key; s.pickView(sdViewHistory) })))
+			}
 		}
 		page = append(page, card)
 	}

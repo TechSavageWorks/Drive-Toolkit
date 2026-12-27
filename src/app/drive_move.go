@@ -79,6 +79,8 @@ type mvDisk struct {
 	Block  string `json:"block,omitempty"`
 	// What the drive says about its own condition.
 	Check *hpCheck `json:"-"`
+	// What it said earlier, the newest included (rule 1007).
+	Past *hhDrive `json:"-"`
 	// The record of a finished copy of this Windows on it.
 	Copy *mvMoved `json:"-"`
 	// It has the partitions of a copy of this Windows that was not finished.

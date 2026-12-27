@@ -130,6 +130,7 @@ func hpExampleFacts() mvFacts {
 		check, _ := hpNVMe(hpExampleLog(func(b []byte) { b[5] = byte(4 + 3*i) }))
 		f.Disks[i].Check = &check
 	}
+	f.Disks[0].Past = &hhExample()[0]
 	return f
 }
 

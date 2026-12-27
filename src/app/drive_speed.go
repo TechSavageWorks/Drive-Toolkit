@@ -120,6 +120,24 @@ var (
 	sdThreads = []int{1, 2, 4, 8, 16, 32}
 )
 
+// The tests, as the window keeps what each of them found.
+const (
+	sdAtSpeed = iota
+	sdAtThrough
+	sdAtFull
+	sdAtAll
+)
+
+func (a sdAsk) at() int {
+	switch {
+	case a.Full:
+		return sdAtFull
+	case a.Through:
+		return sdAtThrough
+	}
+	return sdAtSpeed
+}
+
 type sdAsk struct {
 	Letter  string   `json:"letter"`
 	Size    int64    `json:"size"`
@@ -129,6 +147,8 @@ type sdAsk struct {
 	NoWrite bool     `json:"noWrite"` // read what is on the drive already
 	Through bool     `json:"through"` // read everything on it once
 	Tests   []sdTest `json:"tests"`
+	Full    bool     `json:"full,omitempty"` // fill the free space and read it back (rule 1006)
+	Part    int64    `json:"part,omitempty"` // only so much of it, 0 for all
 }
 
 func (a sdAsk) ways() []int {
@@ -148,6 +168,14 @@ func (a sdAsk) check() error {
 	if a.Through {
 		return nil
 	}
+	if a.Full {
+		for _, n := range fdSizes {
+			if a.Part == n {
+				return nil
+			}
+		}
+		return errors.New("These settings do not fit together")
+	}
 	if a.Size < 64*growMiB || a.Size > 64*growGiB || a.Size%growMiB != 0 || a.Runs < 1 || a.Runs > 9 || a.Seconds <= 0 || a.Seconds > 60 || len(a.Tests) == 0 || len(a.Tests) > 8 {
 		return errors.New("These settings do not fit together")
 	}
@@ -162,7 +190,7 @@ func (a sdAsk) check() error {
 // writes says how much the test writes: on a drive that is not very fast,
 // and at most.
 func (a sdAsk) writes() (usual, most int64) {
-	if a.NoWrite || a.Through {
+	if a.NoWrite || a.Through || a.Full {
 		return 0, 0
 	}
 	usual, most = a.Size, a.Size
@@ -352,6 +380,7 @@ type sdResult struct {
 	Battery  bool              `json:"battery"`
 	Canceled bool              `json:"canceled"`
 	Way      *sdWay            `json:"way,omitempty"`
+	Full     *fdResult         `json:"full,omitempty"`
 }
 
 func (r *sdResult) score(test, way int) sdScore {
@@ -409,6 +438,12 @@ const (
 // this. The limits are low on purpose: only what is clearly wrong is called
 // slow. For drives that nobody can judge it says why.
 func (r *sdResult) verdict() (level int, title, text string) {
+	if r.Full != nil {
+		return r.Full.verdict()
+	}
+	if r.Way != nil {
+		return r.Way.verdict()
+	}
 	d := r.Drive
 	read, small := r.speed(false, sdRead, false), r.speed(true, sdRead, true)
 	if read == 0 && small == 0 {
@@ -496,7 +531,7 @@ func (r *sdResult) notes() []string {
 	if r.Battery {
 		out = append(out, "The computer ran on its battery, which can make drives slower.")
 	}
-	if d := r.Drive; d.Bytes > 0 && (d.Kind == sdSSD || d.Kind == sdNVMe) && d.Free*10 < d.Bytes {
+	if d := r.Drive; r.Full == nil && d.Bytes > 0 && (d.Kind == sdSSD || d.Kind == sdNVMe) && d.Free*10 < d.Bytes {
 		out = append(out, "Less than a tenth of it is free. Many SSDs write more slowly then.")
 	}
 	return out
@@ -507,7 +542,7 @@ func (r *sdResult) earlier(past []sdResult) *sdResult {
 	same := func(a, b sdAsk) bool {
 		x, _ := json.Marshal(a.Tests)
 		y, _ := json.Marshal(b.Tests)
-		return string(x) == string(y) && a.Size == b.Size && a.NoWrite == b.NoWrite && a.Through == b.Through
+		return string(x) == string(y) && a.Size == b.Size && a.NoWrite == b.NoWrite && a.Through == b.Through && a.Full == b.Full && a.Part == b.Part
 	}
 	var found *sdResult
 	for i := range past {
@@ -550,7 +585,7 @@ func (r *sdResult) write(w io.Writer) error {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\r\n", args...) }
 	d := r.Drive
-	line("Drive Toolkit %s: speed of a drive", r.App)
+	line("Drive Toolkit %s: %s of a drive", r.App, mvIf(r.Full != nil, "full test")+mvIf(r.Full == nil, "speed"))
 	line("%s", uiWhen(r.At))
 	line("")
 	line("Drive       %s", d.Name)
@@ -568,6 +603,10 @@ func (r *sdResult) write(w io.Writer) error {
 	line("")
 	if r.Way != nil {
 		for _, t := range r.Way.lines() {
+			line("%s", t)
+		}
+	} else if r.Full != nil {
+		for _, t := range r.Full.lines() {
 			line("%s", t)
 		}
 	} else {
@@ -594,7 +633,7 @@ func (r *sdResult) write(w io.Writer) error {
 		line("Best of %d runs of up to %g seconds, without Windows' cache.", r.Ask.Runs, r.Ask.Seconds)
 		line("1 MB = 1,000,000 bytes. Q: requests at once, T: threads.")
 	}
-	if _, title, text := r.verdict(); title != "" {
+	if _, title, text := r.verdict(); title != "" && r.Way == nil && r.Full == nil {
 		line("")
 		line("%s. %s", title, text)
 	}
@@ -962,11 +1001,18 @@ func (r *sdResult) copy() *sdResult {
 		w.Stops, w.Bad = append([]sdStop(nil), w.Stops...), append([]sdStop(nil), w.Bad...)
 		c.Way = &w
 	}
+	if r.Full != nil {
+		c.Full = r.Full.copy()
+	}
 	return &c
 }
 
 // gist says whether there is anything to keep.
 func (r *sdResult) gist() (float64, bool) {
+	if f := r.Full; f != nil {
+		_, read := f.speeds()
+		return read, f.Read > 0 || f.Kinds[fdUnwritten] > 0
+	}
 	if r.Way != nil {
 		return r.Way.speed(), r.Way.Read > 0
 	}
