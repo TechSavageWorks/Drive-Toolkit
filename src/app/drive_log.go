@@ -295,6 +295,8 @@ func dlSteps(p flPlan) string {
 			out.WriteString("  link to  " + s.Now.To)
 		case s.Was != nil:
 			out.WriteString("  link removed")
+		case s.Stamp != nil:
+			out.WriteString("  dated  " + uiWhen(flTimeOf(s.Stamp.Now)))
 		case s.Copy != nil:
 			out.WriteString("  copied to  " + s.To)
 		case s.To != "":

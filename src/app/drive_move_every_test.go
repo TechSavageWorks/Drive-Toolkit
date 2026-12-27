@@ -136,6 +136,9 @@ func (e *evEngine) FilesLook(ask flAsk) error {
 		items = append(items, flFile(n, int64(i*i+1)*137*growMiB, 40*i*i))
 	}
 	st := flStatus{Looking: true, Done: true, Do: ask.Do, Look: &flLook{Root: ask.Root, Items: items}, Groups: []flGroup{{Bytes: items[4].Bytes, Files: []flItem{items[4], items[6]}}}}
+	if ask.Do == flSyncTo {
+		st.Other = &flLook{Root: ask.To, Items: []flItem{flFile("Old.pdf", growMiB, 9)}}
+	}
 	if ask.Links {
 		st.Look = nil
 		st.Links = []flFound{

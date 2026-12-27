@@ -22,6 +22,7 @@ type flScreen struct {
 	some    bool // move only the files the filter names
 	filter  spFilter
 	by      int
+	rules   []flSortRule // nil until they were read
 	rule    flRule
 	lastID  int               // of the changes in it
 	changes *ui.Scroll        // the list of them
@@ -131,7 +132,7 @@ func (h *flScreen) wants() flAsk {
 	}
 	ask := flAsk{Root: h.root, Do: h.do, Least: flLeast[h.least].Bytes, Whole: h.do == flMove && !h.some}
 	if h.do == flRename {
-		ask.Taken = h.rule.wants()
+		ask.Taken, ask.Music = h.rule.wants(), h.rule.wantsMusic()
 	}
 	if h.do == flSyncTo {
 		ask.To, ask.Exact = h.sync.to, h.sync.exact
@@ -141,8 +142,8 @@ func (h *flScreen) wants() flAsk {
 
 // covers says whether a listing made for one ask also does for another.
 func (a flAsk) covers(b flAsk) bool {
-	enough := a.Taken >= b.Taken
-	a.Taken = b.Taken
+	enough := a.Taken >= b.Taken && a.Music >= b.Music
+	a.Taken, a.Music = b.Taken, b.Music
 	return enough && a == b
 }
 
@@ -259,6 +260,8 @@ func (s *mvScreen) filesNumbers() {
 	switch {
 	case h.st.Looking && h.st.OfBytes > 0:
 		h.note.Text = fmt.Sprintf("Comparing files: %s of %s read", spSize(h.st.Bytes), spSize(h.st.OfBytes))
+	case h.st.Looking && h.st.Of > 0 && h.st.Asking == "music":
+		h.note.Text = fmt.Sprintf("Reading the tags of the music: %s of %s", hpNumber(int64(h.st.Steps)), hpNumber(int64(h.st.Of)))
 	case h.st.Looking && h.st.Of > 0:
 		h.note.Text = fmt.Sprintf("Reading when the photos were taken: %s of %s", hpNumber(int64(h.st.Steps)), hpNumber(int64(h.st.Of)))
 	case h.st.Looking:
@@ -301,7 +304,12 @@ func (s *mvScreen) planFiles() {
 		h.sync.sure = false
 		h.plan.Skips = append(h.plan.Skips, h.missed...)
 	case flSort:
-		h.plan, err = flPlanSort(*h.look, g, h.by)
+		if h.by == flByRules {
+			s.sortRules()
+			h.plan, err = flPlanRules(*h.look, g, h.rules, now)
+		} else {
+			h.plan, err = flPlanSort(*h.look, g, h.by)
+		}
 	case flRename:
 		h.plan, err = flPlanRename(*h.look, g, h.rule, h.off, now)
 	case flEmpty:
@@ -420,7 +428,11 @@ func (s *mvScreen) filesOptions() []ui.Widget {
 	case flSyncTo:
 		return s.syncOptions()
 	case flSort:
-		return []ui.Widget{s.flOption("By", flSeg(flByNames[:], h.by, func(i int) { h.by = i; s.replan() }))}
+		out := []ui.Widget{s.flOption("By", flSeg(flByNames[:], h.by, func(i int) { h.by = i; s.replan() }))}
+		if h.by == flByRules {
+			out = append(out, s.ruleOptions()...)
+		}
+		return out
 	case flRename:
 		return s.nameOptions()
 	case flTwins:
@@ -625,7 +637,7 @@ func flDone(st flStatus, head flLine) string {
 	case flSort:
 		return "Finished. " + n + " sorted into folders."
 	case flRename:
-		return "Finished. " + spCount(int64(st.Of), "name") + " changed."
+		return "Finished. " + spCount(int64(st.Of), "name or date") + " changed."
 	case flTwins:
 		return fmt.Sprintf(`Finished. %s set aside in the folder "%s" in %s. Delete that folder when you do not miss anything, that frees the room.`, n, flAside, head.Root)
 	}
@@ -663,8 +675,8 @@ func (s *mvScreen) filesPlan() []ui.Widget {
 		out = append(out, s.syncNotes()...)
 	} else if h.plan.Trip != 0 {
 		out = append(out, s.tripNotes()...)
-	} else if h.do == flMove && !h.there.Together {
-		out = append(out, ui.Notice("about", "This goes to another drive. Each file is copied, read back from the new drive and compared. Only then the original is removed.", ui.ToneMuted))
+	} else if h.do == flMove && !h.there.Together || h.plan.away() {
+		out = append(out, ui.Notice("about", map[bool]string{false: "This goes to another drive.", true: "Some files go to another drive."}[h.do == flSort]+" Each file is copied, read back from the new drive and compared. Only then the original is removed.", ui.ToneMuted))
 	}
 	if h.do == flMove && len(h.plan.Skips) > 0 {
 		out = append(out, ui.Notice("safetyWarn", spCount(int64(len(h.plan.Skips)), "item")+" cannot be moved. See Left alone for the reasons.", ui.ToneWarn))
@@ -681,6 +693,9 @@ func (s *mvScreen) filesPlan() []ui.Widget {
 		}
 		text := map[int]string{flMove: "No file fits.", flSort: "There are no loose files to sort in this folder.", flRename: "No name changes yet. Fill in a change at the left.",
 			flTwins: "No file is there more than once.", flEmpty: "There are no empty folders.", flSyncTo: "The other folder has everything already."}[h.do]
+		if h.do == flSort && h.by == flByRules && h.plan.Rest > 0 {
+			text = "No rule fits a file yet. Add a rule above, and name a folder for it."
+		}
 		return append(out, ui.Notice("check", text, ui.ToneMuted))
 	}
 	if h.do == flRename && !h.why {
@@ -832,6 +847,11 @@ func (s *mvScreen) filesTotal() {
 	noun := "file"
 	if h.do == flRename {
 		noun = "new name"
+		for _, st := range p.Steps {
+			if st.Stamp != nil {
+				noun = "change"
+			}
+		}
 	}
 	if h.do == flEmpty || h.do == flMove && len(p.Steps) == 1 && p.Steps[0].Dir {
 		noun = "folder"
@@ -866,6 +886,14 @@ func (s *mvScreen) runFiles() {
 		h.touched = h.touched[1:]
 	} else if p.Do >= flToolCount {
 		h.touched = h.touched[:1]
+	} else if p.away() {
+		seen := map[string]bool{}
+		for _, st := range p.Steps {
+			if dir := flParent(st.To); !seen[dir] {
+				seen[dir] = true
+				h.touched = append(h.touched, dir)
+			}
+		}
 	}
 	s.startFiles(func() error { return s.eng.FilesRun(p) })
 }

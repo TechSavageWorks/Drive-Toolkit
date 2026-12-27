@@ -165,7 +165,7 @@ func flList(path string, buffer []uint64) ([]flItem, error) {
 				Bytes:  int64(binary.LittleEndian.Uint64(b[40:])), ID: int64(binary.LittleEndian.Uint64(b[96:])),
 				When: time.Unix(int64(ntTime(binary.LittleEndian.Uint64(b[24:]))), 0), Write: int64(binary.LittleEndian.Uint64(b[24:]))}
 			if born := ntTime(binary.LittleEndian.Uint64(b[8:])); born > 0 {
-				i.Born = time.Unix(int64(born), 0)
+				i.Born, i.Birth = time.Unix(int64(born), 0), int64(binary.LittleEndian.Uint64(b[8:]))
 			}
 			switch {
 			case attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 && tag&spNameSurrogate != 0:
@@ -368,6 +368,51 @@ func (flWindows) Head(path string, most int) ([]byte, error) {
 		at += int(n)
 	}
 	return out, nil
+}
+
+type flOpenFile struct {
+	*os.File
+	size int64
+}
+
+func (f flOpenFile) Size() int64 { return f.size }
+
+func (flWindows) Open(path string) (flOpened, error) {
+	h, i, err := flOpen(path, 0)
+	if err != nil {
+		return nil, err
+	}
+	return flOpenFile{os.NewFile(uintptr(h), path), flSize(i)}, nil
+}
+
+func (flWindows) Stamp(path string, d flDated) error {
+	p, err := flLong(path)
+	if err != nil {
+		return err
+	}
+	h, err := windows.CreateFile(p, windows.FILE_WRITE_ATTRIBUTES|windows.FILE_READ_ATTRIBUTES, flReadAll, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return flUse(err)
+	}
+	defer windows.CloseHandle(h)
+	var i windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &i); err != nil {
+		return err
+	}
+	now := flTicks(i.LastWriteTime)
+	if now == d.Now && (d.BornNow == 0 || flTicks(i.CreationTime) == d.BornNow) {
+		return nil
+	}
+	if !flSameTime(now, d.Was) {
+		return errors.New("Its date was changed since")
+	}
+	of := func(ticks int64) *windows.Filetime {
+		if ticks == 0 {
+			return nil
+		}
+		return &windows.Filetime{HighDateTime: uint32(ticks >> 32), LowDateTime: uint32(ticks)}
+	}
+	return windows.SetFileTime(h, of(d.BornNow), nil, of(d.Now))
 }
 
 func (flWindows) Hash(ctx context.Context, path string, most int64, count func(int64)) (string, error) {
@@ -774,6 +819,15 @@ func (m *mvWindows) changeFiles(what, plan string, st flStatus, work func(contex
 		log("%s", ended)
 	})
 	return nil
+}
+
+// ReadList reads a list of names that the person chose.
+func (m *mvWindows) ReadList(path string) ([]byte, error) {
+	b, err := flWindows{}.Head(path, flListMost+1)
+	if err != nil {
+		return nil, errors.New("The list cannot be read. " + flWords(err))
+	}
+	return b, nil
 }
 
 func (m *mvWindows) FilesLast() (journal string, head flLine, steps int) { return flLast(m.journals()) }

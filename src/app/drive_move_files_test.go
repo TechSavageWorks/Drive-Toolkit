@@ -186,8 +186,9 @@ type flFake struct {
 	all   map[string]string
 	fail  string // no step may touch a path with this in it
 	free  int64
-	after func() // called after each change
-	loose bool   // the drive has not confirmed the last copies
+	after func()             // called after each change
+	loose bool               // the drive has not confirmed the last copies
+	dates map[string]flDated // of files that got others
 }
 
 func (f *flFake) key(p string) string {
@@ -262,6 +263,10 @@ func (f *flFake) Rename(from, to string) error {
 		v := f.all[u]
 		delete(f.all, u)
 		f.all[to+u[len(k):]] = v
+		if d, has := f.dates[u]; has {
+			delete(f.dates, u)
+			f.dates[to+u[len(k):]] = d
+		}
 	}
 	return f.did()
 }
@@ -337,6 +342,31 @@ func (f *flFake) Unput(_ context.Context, from, to string, bytes, write int64) e
 		return errFlOnly
 	}
 	delete(f.all, f.key(to))
+	return f.did()
+}
+func (f *flFake) Open(p string) (flOpened, error) {
+	return flFakeFile{strings.NewReader(f.all[f.key(p)])}, nil
+}
+func (f *flFake) Stamp(p string, d flDated) error {
+	if f.key(p) == "" {
+		return os.ErrNotExist
+	}
+	now := flWritten(f.all[f.key(p)])
+	if have, other := f.dates[p]; other {
+		now = have.Now
+	}
+	if now == d.Now {
+		return nil
+	}
+	if now != d.Was {
+		return errors.New("Its date was changed since")
+	}
+	if f.dates == nil {
+		f.dates = map[string]flDated{}
+	}
+	if f.dates[p] = d; d.Now == flWritten(f.all[f.key(p)]) {
+		delete(f.dates, p)
+	}
 	return f.did()
 }
 func (f *flFake) MakeDir(p string) error {
@@ -430,8 +460,15 @@ func flStart(all ...string) *flFake {
 	return f
 }
 
+type flFakeFile struct{ *strings.Reader }
+
+func (flFakeFile) Close() error { return nil }
+
 func (f *flFake) copy() map[string]string {
 	out := map[string]string{}
+	for k, d := range f.dates {
+		out["/date "+k] = fmt.Sprint(d.Now)
+	}
 	for k, v := range f.all {
 		out[k] = v
 	}
@@ -487,6 +524,9 @@ func TestMoveFilesEveryToolCanBeUndone(t *testing.T) {
 			return flPlanMove(*look(f, flMove).Look, g, `E:\Media`, flThere{}, &spFilter{Text: "*.jpg"}, flNow)
 		},
 		"sort": func(f *flFake) (flPlan, error) { return flPlanSort(*look(f, flSort).Look, g, flByKind) },
+		"sort by rules": func(f *flFake) (flPlan, error) {
+			return flPlanRules(*look(f, flSort).Look, g, []flSortRule{{Text: "*.jpg", To: "Pictures"}, {To: `E:\Rest\New`}}, flNow)
+		},
 		"rename": func(f *flFake) (flPlan, error) {
 			return flPlanRename(*look(f, flRename).Look, g, flRule{Changes: []flChange{{Do: flcName, Text: "N"}, {Do: flcNumber, Where: flBehind, Start: 1}}, Deep: true, What: flBoth}, nil, flNow)
 		},
@@ -829,6 +869,9 @@ func (c *flCrash) Put(ctx context.Context, a, b string, bytes, write int64, coun
 func (c *flCrash) Unput(ctx context.Context, a, b string, bytes, write int64) error {
 	return c.end(func() error { return c.flFake.Unput(ctx, a, b, bytes, write) }, nil)
 }
+func (c *flCrash) Stamp(p string, d flDated) error {
+	return c.end(func() error { return c.flFake.Stamp(p, d) }, nil)
+}
 func (c *flCrash) MakeDir(p string) error {
 	return c.end(func() error { return c.flFake.MakeDir(p) }, nil)
 }
@@ -871,10 +914,16 @@ func TestMoveFilesSurviveAnEndAnywhere(t *testing.T) {
 			return flPlanMove(l, flTestGuard(), `D:\To\There`, flThere{Together: true}, nil, flNow)
 		},
 		"sort": func(l flLook) (flPlan, error) { return flPlanSort(l, flTestGuard(), flByMonth) },
+		"rules": func(l flLook) (flPlan, error) {
+			return flPlanRules(l, flTestGuard(), []flSortRule{{Text: "*.jpg", To: "Pictures"}, {To: `E:\Rest\New`}}, flNow)
+		},
 		"rename": func(l flLook) (flPlan, error) {
 			return flPlanRename(l, flTestGuard(), flRule{Changes: []flChange{{Do: flcNumber, Where: flInstead, Start: 1}}, Deep: true, What: flBoth}, nil, flNow)
 		},
 		"empty": func(l flLook) (flPlan, error) { return flPlanEmpty(l, flTestGuard()) },
+		"dates": func(l flLook) (flPlan, error) {
+			return flPlanRename(l, flTestGuard(), flRule{Changes: []flChange{{Do: flcDates, Where: flSetTo, Text: "2024-05-06 07:08"}, {Do: flcNumber, Where: flBehind, Start: 1}}, Deep: true, What: flBoth}, nil, flNow)
+		},
 		"sync": func(l flLook) (flPlan, error) {
 			to, _ := flStart(flSyncStart...).Look(context.Background(), `E:\Copy`, func(string) string { return "" }, func(int) {})
 			return flPlanSync(l, to, flTestGuard(), flIdentical, nil, flNow)
