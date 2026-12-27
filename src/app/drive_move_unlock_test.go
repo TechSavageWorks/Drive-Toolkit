@@ -63,7 +63,7 @@ func (e *mvFakeEngine) UnlockEnd(key string) error {
 	return e.held([]string{key}, func(p *ulProgram) { p.State = ulClosed })
 }
 func (e *mvFakeEngine) UnlockAgain(key string) error {
-	return e.held([]string{key}, func(p *ulProgram) { p.Again, p.Note = false, "It runs again." })
+	return e.held([]string{key}, func(p *ulProgram) { p.Again, p.Trouble, p.Note = false, false, "It runs again and does not use it." })
 }
 func (e *mvFakeEngine) PickBusy(title, at string) (string, error) { return e.PickFolder(title, at) }
 func (e *mvFakeEngine) Recycle(path string) error                 { e.binned = path; return nil }
@@ -135,6 +135,12 @@ func TestMoveWindowUnlock(t *testing.T) {
 	pick(3)
 	m.press("Restart Explorer")
 	m.until("Explorer", func() bool { return h.st.Programs[3].State == ulClosed })
+	e.with(func() { p := &e.lock.Programs[3]; p.Again, p.Trouble, p.Note = true, true, ulWords(ulNoDesktop{}) })
+	m.until("the warning", func() bool { return h.st.Programs[3].Trouble })
+	m.shows("Windows Explorer: The desktop and the taskbar did not come back.", "[Start it again]")
+	m.shot("12-unlock-desktop")
+	m.press("Start it again")
+	m.until("the desktop", func() bool { return !h.st.Programs[3].Trouble })
 	pick(0)
 	m.press("Ask to close")
 	m.until("one left", func() bool { return h.st.held() == 1 })
@@ -229,6 +235,8 @@ type ulFakeSystem struct {
 	comes  map[uint32]uint32 // starts again under another number
 	places []string
 	log    []string
+	fails  map[string]error // by the name of the program
+	starts map[string]uint32
 }
 
 func (f *ulFakeSystem) Places(_ context.Context, path string, _ func(int)) ([]string, int64, bool, error) {
@@ -271,10 +279,21 @@ func (f *ulFakeSystem) gone(p ulProgram, how string) error {
 	}
 	return nil
 }
-func (f *ulFakeSystem) Ask(p ulProgram) error                     { return f.gone(p, "ask") }
-func (f *ulFakeSystem) Stop(_ context.Context, p ulProgram) error { return f.gone(p, "stop") }
-func (f *ulFakeSystem) Start(p ulProgram) error                   { f.log = append(f.log, "start "+p.Name); return nil }
-func (f *ulFakeSystem) End(p ulProgram) error                     { return f.gone(p, "end") }
+func (f *ulFakeSystem) Ask(p ulProgram) error { return f.gone(p, "ask") }
+func (f *ulFakeSystem) Stop(_ context.Context, p ulProgram) error {
+	f.gone(p, "stop")
+	return f.fails[p.Name]
+}
+func (f *ulFakeSystem) Start(p ulProgram) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.log = append(f.log, "start "+p.Name)
+	if pid := f.starts[p.Name]; pid != 0 && f.fails[p.Name] == nil {
+		f.who[pid] = ulProgram{Name: p.Name, Path: p.Path, Kind: p.Kind, Service: p.Service}
+	}
+	return f.fails[p.Name]
+}
+func (f *ulFakeSystem) End(p ulProgram) error { return f.gone(p, "end") }
 
 func ulWait(t *testing.T, j *ulJob) ulStatus {
 	t.Helper()
@@ -288,9 +307,7 @@ func ulWait(t *testing.T, j *ulJob) ulStatus {
 }
 
 func TestMoveUnlockFindsAndCloses(t *testing.T) {
-	patient, pause := ulPatient, ulPause
-	ulPatient, ulPause = 40*time.Millisecond, time.Millisecond
-	defer func() { ulPatient, ulPause = patient, pause }()
+	ulQuick(t)
 	f := &ulFakeSystem{
 		places: []string{`D:\A\`, `D:\A\1.txt`, `D:\A\2.txt`},
 		open:   map[string][]uint32{`D:\A`: {10}, `D:\A\1.txt`: {10, 11, 20, 30, 40}, `D:\A\2.txt`: {11, 31}},
@@ -364,12 +381,83 @@ func TestMoveUnlockFindsAndCloses(t *testing.T) {
 	if err := j.again(f, key, log); err != nil || by(j.status(), "Service").Again {
 		t.Fatal(err)
 	}
+	ulWait(t, j)
 	f.places = nil
 	j.look(f, `D:\B`)
 	if st = ulWait(t, j); st.Error == "" {
 		t.Fatal("a missing file gives no error")
 	}
 }
+
+func ulQuick(t *testing.T) {
+	patient, pause, warm := ulPatient, ulPause, ulWarm
+	ulPatient, ulPause, ulWarm = 40*time.Millisecond, time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { ulPatient, ulPause, ulWarm = patient, pause, warm })
+}
+
+// TestMoveUnlockTellsWhatIsWrong: a desktop that stays away is said, and a
+// service that was started again counts as using the file.
+func TestMoveUnlockTellsWhatIsWrong(t *testing.T) {
+	ulQuick(t)
+	const place = `D:\A\1.txt`
+	f := &ulFakeSystem{
+		places: []string{place}, open: map[string][]uint32{place: {10, 11, 20, 21, 30, 31}},
+		who: map[uint32]ulProgram{
+			10: {Name: "Explorer", Path: `C:\Windows\explorer.exe`, Kind: ulExplorer},
+			20: {Name: "Spooler", Path: `C:\s.exe`, Kind: ulService, Service: "S"},
+			30: {Name: "Quiet", Path: `C:\q.exe`, Kind: ulService, Service: "Q"},
+		},
+		fails: map[string]error{"Explorer": ulNoDesktop{}}, starts: map[string]uint32{"Spooler": 21, "Quiet": 99, "Explorer": 98},
+	}
+	j, log := &ulJob{}, func(string, ...any) {}
+	do := func(err error) ulStatus {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ulWait(t, j)
+	}
+	st := do(j.look(f, place))
+	key := map[string]string{}
+	for i := range st.Programs {
+		key[st.Programs[i].Name] = st.Programs[i].key()
+	}
+	is := func(name string) ulProgram {
+		for _, p := range j.status().Programs {
+			if p.key() == key[name] {
+				return p
+			}
+		}
+		t.Fatal(name, "is missing")
+		return ulProgram{}
+	}
+	do(j.close(f, []string{key["Explorer"]}, log))
+	if p := is("Explorer"); !p.Trouble || !p.Again || p.State != ulClosed || !strings.Contains(p.Note, "did not come back") {
+		t.Fatalf("%+v", p)
+	}
+	do(j.again(f, key["Explorer"], log)) // still nothing
+	if p := is("Explorer"); !p.Trouble || !p.Again || !strings.Contains(p.Note, "did not come back") {
+		t.Fatalf("%+v", p)
+	}
+	delete(f.fails, "Explorer")
+	do(j.again(f, key["Explorer"], log))
+	if p := is("Explorer"); p.Trouble || p.Again || p.State != ulClosed || !strings.Contains(p.Note, "runs again") {
+		t.Fatalf("%+v", p)
+	}
+	if st = do(j.close(f, []string{key["Spooler"], key["Quiet"]}, log)); st.held() != 0 {
+		t.Fatalf("%+v", st.Programs)
+	}
+	do(j.again(f, key["Quiet"], log))
+	if p := is("Quiet"); p.State != ulClosed || p.Again || j.held() != 0 {
+		t.Fatalf("%+v", p)
+	}
+	st = do(j.again(f, key["Spooler"], log))
+	if title, _ := ulHeadline(&st); st.held() != 1 || title != "Spooler uses this file" || !strings.Contains(is("Spooler").Note, "started again") {
+		t.Fatalf("%s %+v", title, st.Programs)
+	}
+}
+
+func (j *ulJob) held() int { st := j.status(); return st.held() }
 
 func TestMoveUnlockKeepsWhatWindowsNeeds(t *testing.T) {
 	g := flTestGuard()
