@@ -317,6 +317,8 @@ try {
                 # One picture is kept: the last one shows the window.
                 if ($i % 3 -eq 0) { Save-Screen 'rescue' 6>$null }
             }
+            $shown = Join-Path $Out 'rescue.png'
+            if (Test-Path $shown) { Write-Host ('PICTURE rescue ' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($shown))) }
             $disk = Mount-VHD -Path $store -ReadOnly -PassThru | Get-Disk
             $volume = $disk | Get-Partition | Get-Volume | Where-Object FileSystemLabel -eq 'Store'
             $text = try { [IO.File]::ReadAllText($volume.Path + 'Backups\rescue.txt') } catch { "No word from the rescue drive: $_" }
