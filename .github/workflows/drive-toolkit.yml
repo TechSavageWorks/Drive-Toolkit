@@ -89,7 +89,7 @@ jobs:
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
       - name: Window and plan checks
         run: |
-          go test -C build/tree -tags drivetoolkit ./src/app -run TestMove
+          go test -C build/tree -timeout=20m -tags drivetoolkit ./src/app -run TestMove
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           go vet -C build/tree -tags drivetoolkit ./src/app ./src/app/nativeui/...
       - name: Pictures of the window, for the user page

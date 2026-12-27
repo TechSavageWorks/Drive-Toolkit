@@ -141,13 +141,17 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Sort into folders</b></summary><br><img src="docs/images/organize.png" width="900" alt="The loose files of a folder with the folder each would go into, and a tick for each"></details>
 
+<details><summary><b>Sort by your own rules</b></summary><br><img src="docs/images/sort-rules.png" width="900" alt="Two rules with the words or kind they look for and the folder they go to, and the files they take below"></details>
+
+<details><summary><b>Copy and sync folders</b></summary><br><img src="docs/images/sync.png" width="900" alt="Two folders, how to sync them, and a list of what is new and what is replaced"></details>
+
 <details><summary><b>Rename files and folders</b></summary><br><img src="docs/images/rename.png" width="900" alt="Three changes on the left, and each name now and after with a tick on the right"></details>
 
 <details><summary><b>What uses the drives right now</b></summary><br><img src="docs/images/activity.png" width="900" alt="Each drive with how busy it is, and the programs using them with their share of the work and the reason"></details>
 
 <details><summary><b>Copying, in the dark look</b></summary><br><img src="docs/images/copy-dark.png" width="900" alt="The copy with its progress and steps in the dark look"></details>
 
-<details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look and the update page"></details>
+<details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look, the entries for Explorer and the update page"></details>
 
 ## Download
 
