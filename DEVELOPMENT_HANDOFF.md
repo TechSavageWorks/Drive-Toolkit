@@ -27,8 +27,8 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 | What | Where |
 | --- | --- |
-| Tests of what 0.8.17 brought, on real Windows: `TestMoveUnlockForReal`, `TestMoveSpeedForReal`, `TestMoveActivityForReal`, and the comparison with DiskSpd | the run after the release |
-| Screenshots of Unlock, the speed test and the Activity columns for the README | after 0.8.17 |
+| Restart Explorer as administrator on Windows Server 2012, where 0.8.17 left no taskbar | 0.8.18 fixes it; tested on GitHub's Windows Server 2025 with a desktop of fewer rights, not yet on Server 2012 |
+| Screenshots of Unlock, the speed test and the Activity columns for the README | after 0.8.18, with every older picture that shows the old menu |
 | Take Drive Toolkit out of the old repository | a pull request there from `claude/project-thread-jqdojg`; it merges after the other program's 3.6.75 |
 | The erase of an NVMe drive by itself, on a spare real drive. Virtual disks have none, so it has never run | rule 1017 |
 | Ideas offered, not approved | a smaller target drive, an image backup with a rescue USB drive, startup repair, BIOS to UEFI |
