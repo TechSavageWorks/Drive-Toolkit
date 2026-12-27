@@ -400,7 +400,7 @@ func ulPlainDesktop(t *testing.T) {
 		return fmt.Errorf("Windows starts its own desktop again")
 	}
 	const user = "dtplain"
-	password := fmt.Sprintf("Dt!%d-%d", time.Now().UnixNano(), os.Getpid())
+	password := fmt.Sprintf("Dt!%010d", time.Now().UnixNano()/100%1e10) // at most 14 characters, or net.exe asks
 	if out, err := exec.Command("net.exe", "user", user, password, "/add").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
