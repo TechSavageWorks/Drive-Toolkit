@@ -47,11 +47,17 @@ func TestMoveFAT32Layout(t *testing.T) {
 func TestMoveFAT32IsSound(t *testing.T) {
 	judge, err := exec.LookPath("fsck.vfat")
 	for _, size := range []int64{ftLeast, growGiB, 64 * growGiB, 256 * growGiB} {
+		// Windows gives a file all its room at once. TestMoveFAT32ForReal
+		// makes the large ones there.
+		if err != nil && size > growGiB {
+			break
+		}
 		name := filepath.Join(t.TempDir(), "volume")
 		f, ferr := os.Create(name)
 		if ferr != nil {
 			t.Fatal(ferr)
 		}
+		t.Cleanup(func() { f.Close() })
 		if ferr = f.Truncate(size); ferr != nil {
 			t.Skip("no room for a large file:", ferr)
 		}
