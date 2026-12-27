@@ -272,6 +272,11 @@ func (s *mvScreen) lockedPage(free bool) (page, foot []ui.Widget) {
 	if len(st.Programs) == 0 {
 		return page, nil
 	}
+	for i := range st.Programs {
+		if p := &st.Programs[i]; p.Trouble {
+			page = append(page, ui.Notice("safetyWarn", p.Name+": "+p.Note, ui.ToneBad))
+		}
+	}
 	s.scroll.MinH = 420
 	at := map[string]*ulProgram{}
 	var keys []string
@@ -310,6 +315,8 @@ func ulState(p *ulProgram) string {
 		return "Closed"
 	case ulFailed:
 		return "Not closed"
+	case ulStarting:
+		return "Starting…"
 	}
 	return "Uses it"
 }
@@ -329,10 +336,14 @@ func (h *ulScreen) uses(p *ulProgram) string {
 }
 
 func ulHeadline(st *ulStatus) (title, text string) {
-	n, one := st.held(), ""
+	n, one, starts := st.held(), "", ""
 	for i := range st.Programs {
-		if st.Programs[i].State != ulClosed {
-			one = st.Programs[i].Name
+		switch p := &st.Programs[i]; p.State {
+		case ulClosed:
+		case ulStarting:
+			starts = p.Name
+		default:
+			one = p.Name
 		}
 	}
 	it := "this file"
@@ -342,6 +353,8 @@ func ulHeadline(st *ulStatus) (title, text string) {
 	switch {
 	case st.Error != "":
 		return "This could not be checked", ""
+	case n == 0 && starts != "":
+		return "Starting " + starts + "…", "Then Drive Toolkit looks whether it uses " + it + "."
 	case n == 0 && st.Running:
 		return "Looking for programs that use it…", "Nothing is changed."
 	case n == 0 && st.Stopped:
@@ -414,7 +427,7 @@ func (s *mvScreen) lockedFoot(free bool) []ui.Widget {
 			if err := s.eng.UnlockAgain(key); err != nil {
 				h.say(p.Name+" could not be started. "+ulWords(err), ui.ToneBad)
 			} else {
-				h.say(p.Name+" runs again.", ui.ToneGood)
+				h.news, h.st = "", s.eng.UnlockStatus()
 			}
 			s.watchLock()
 			s.render()
