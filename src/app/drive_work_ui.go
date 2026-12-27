@@ -55,7 +55,11 @@ func (s *mvScreen) work() []mvWork {
 		out = append(out, w)
 	}
 	if st := s.part.st; st.Running {
-		out = append(out, mvWork{mvTabParts, ptNames[st.Do], "", -1})
+		w := mvWork{mvTabParts, ptNames[st.Do], "", -1}
+		if st.Wipe.Total > 0 && s.part.c.How == wpAll {
+			w = mvWorkOf(mvTabParts, "Erasing a drive for good", mvStatus{Rate: st.Wipe.Rate}, st.Wipe.Copied+st.Wipe.Checked, st.Wipe.Total)
+		}
+		out = append(out, w)
 	}
 	if s.space.clean.Cleaning {
 		out = append(out, mvWork{mvTabSpace, "Cleaning up " + spPlace(s.space.letter), "", -1})

@@ -20,7 +20,11 @@ type ptJob struct {
 func (m *mvWindows) PartStatus() ptStatus {
 	m.part.mu.Lock()
 	defer m.part.mu.Unlock()
-	return m.part.st
+	st := m.part.st
+	if st.Running {
+		st.Wipe = m.wipe.status()
+	}
+	return st
 }
 
 func (m *mvWindows) Limits(c ptChange) (ptLimits, error) {
@@ -36,8 +40,8 @@ func (m *mvWindows) Limits(c ptChange) (ptLimits, error) {
 	return *out.Limits, nil
 }
 
-// Part makes the change in the background. It is never stopped part way: each
-// is one step of Windows' own.
+// Part makes the change in the background. Only erasing for good can be
+// stopped part way: every other change is one step of Windows' own.
 func (m *mvWindows) Part(c ptChange) error {
 	j := &m.part
 	j.mu.Lock()
@@ -48,10 +52,23 @@ func (m *mvWindows) Part(c ptChange) error {
 	if !m.app.beginCriticalOperation() {
 		return errors.New("An update is being installed")
 	}
+	ctx := context.Background()
+	if c.How != wpQuick {
+		wipe, err := m.wipe.begin(mvPlan{})
+		if err != nil {
+			m.app.endCriticalOperation()
+			return err
+		}
+		ctx = wipe
+		m.wipe.set(func(s *mvStatus) { s.Total = 2 * c.Disk.Bytes })
+	}
 	j.st = ptStatus{Running: true, Do: c.Do}
 	go mvAwake(func() {
 		defer m.app.endCriticalOperation()
-		st := m.change(c)
+		st := m.change(ctx, c)
+		if c.How != wpQuick {
+			m.wipe.finish(nil)
+		}
 		j.mu.Lock()
 		j.st = st
 		j.mu.Unlock()
@@ -59,7 +76,7 @@ func (m *mvWindows) Part(c ptChange) error {
 	return nil
 }
 
-func (m *mvWindows) change(c ptChange) ptStatus {
+func (m *mvWindows) change(ctx context.Context, c ptChange) ptStatus {
 	st := ptStatus{Do: c.Do}
 	m.StopScan()
 	what := mvDriveName(c.Disk)
@@ -68,7 +85,7 @@ func (m *mvWindows) change(c ptChange) ptStatus {
 	}
 	log, end := m.openLog(nil, "%s: %s", ptNames[c.Do], what)
 	defer end()
-	log("Size %d, letter %q, name %q, %s.", c.Bytes, c.Letter, c.Label, c.FS)
+	log("Size %d, letter %q, name %q, %s %s.", c.Bytes, c.Letter, c.Label, c.FS, c.Table)
 	fail := func(err error) ptStatus {
 		log("Stopped. %v", err)
 		st.Error = strings.TrimSpace(err.Error())
@@ -87,10 +104,28 @@ func (m *mvWindows) change(c ptChange) ptStatus {
 			return fail(errors.New(c.Letter + ": is already in use"))
 		}
 	}
+	if c.How != wpQuick {
+		bad, err := m.wipeDrive(ctx, c, log)
+		if err != nil {
+			log("Stopped. %v", err)
+			st.Wipe = m.wipe.status()
+			st.Wipe.Canceled = errors.Is(err, context.Canceled)
+			st.Error = wpEnded(st.Wipe, err)
+			return st
+		}
+		st.Done, st.Found = wpDone(c, bad)
+		log("Finished. %s", st.Done)
+		return st
+	}
 	c.Key = ptKeys[c.Do]
 	out, err := m.script(context.Background(), "Change", c)
 	if err != nil {
 		return fail(err)
+	}
+	if c.FS == ptFAT32 && (c.Do == ptCreate || c.Do == ptFormat) {
+		if err := m.asFAT32(c, log); err != nil {
+			return fail(err)
+		}
 	}
 	log("Finished. %s", out.Text)
 	st.Done = ptDone(c)

@@ -172,6 +172,7 @@ func (e *evEngine) SaveTable(name string, write func(io.Writer) error) (string, 
 	return e.mvFakeEngine.SaveTable(name, write)
 }
 func (e *evEngine) PauseShift()            { e.did("pause"); e.mvFakeEngine.PauseShift() }
+func (e *evEngine) PartStop()              { e.did("stop erasing"); e.mvFakeEngine.PartStop() }
 func (e *evEngine) StopClean()             { e.did("stop cleaning"); e.mvFakeEngine.StopClean() }
 func (e *evEngine) FilesStop()             { e.did("stop files"); e.mvFakeEngine.FilesStop() }
 func (e *evEngine) Show(path string) error { return e.did("show " + path) }

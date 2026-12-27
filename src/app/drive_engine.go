@@ -41,6 +41,7 @@ type mvEngine interface {
 	// one can get, which takes a while.
 	Part(ptChange) error
 	PartStatus() ptStatus
+	PartStop() // only erasing for good can be stopped
 	Limits(ptChange) (ptLimits, error)
 
 	// The organizing tools: look, then carry a plan out or undo one.

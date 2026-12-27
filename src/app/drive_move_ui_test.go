@@ -17,23 +17,24 @@ import (
 )
 
 type mvFakeEngine struct {
-	speed  sdStatus
-	tried  []sdAsk
-	tested []sdResult
-	mu     sync.Mutex
-	facts  mvFacts
-	st     mvStatus
-	plan   *mvPlan
-	keep   *bool
-	off    bool
-	change *ptChange
-	part   ptStatus
-	limits ptLimits
-	limErr error
-	moved  *mvMoved
-	here   bool
-	old    string
-	refuse error
+	speed   sdStatus
+	tried   []sdAsk
+	tested  []sdResult
+	mu      sync.Mutex
+	facts   mvFacts
+	st      mvStatus
+	plan    *mvPlan
+	keep    *bool
+	off     bool
+	change  *ptChange
+	part    ptStatus
+	stopped bool
+	limits  ptLimits
+	limErr  error
+	moved   *mvMoved
+	here    bool
+	old     string
+	refuse  error
 
 	shift   mvStatus
 	shiftBy int64
@@ -249,6 +250,8 @@ func (e *mvFakeEngine) PartStatus() ptStatus {
 	defer e.mu.Unlock()
 	return e.part
 }
+
+func (e *mvFakeEngine) PartStop() { e.with(func() { e.stopped = true }) }
 
 func (e *mvFakeEngine) Limits(ptChange) (ptLimits, error) { return e.limits, e.limErr }
 
