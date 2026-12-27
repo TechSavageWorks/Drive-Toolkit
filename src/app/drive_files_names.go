@@ -28,10 +28,13 @@ const (
 	flcFolder
 	flcName
 	flcEnding
+	flcMusic
+	flcList
+	flcDates
 	flcCount
 )
 
-var flcNames = [flcCount]string{"Replace words", "Add words", "Remove characters", "Upper and lower case", "Tidy up", "Add a number", "Add a date", "Add the folder's name", "New name for all", "Change the ending"}
+var flcNames = [flcCount]string{"Replace words", "Add words", "Remove characters", "Upper and lower case", "Tidy up", "Add a number", "Add a date", "Add the folder's name", "New name for all", "Change the ending", "Name from music tags", "Names from a list", "Change the file's date"}
 
 // Where something is added, or what is removed.
 const (
@@ -94,7 +97,11 @@ type flChange struct {
 	Brackets bool `json:"brackets,omitempty"`
 	Symbols  bool `json:"symbols,omitempty"`
 
-	id int // of the row in the window
+	Born bool   `json:"born,omitempty"` // the date of creation too
+	File string `json:"file,omitempty"` // the list
+
+	list *flNameList // what stands in it
+	id   int         // of the row in the window
 }
 
 var flSeps = []struct{ Name, Text string }{{"Space", " "}, {"Dash", "-"}, {"Underscore", "_"}, {"Nothing", ""}}
@@ -117,7 +124,20 @@ type flRule struct {
 // wants says which photos have to be asked when they were taken.
 func (r flRule) wants() int {
 	for _, c := range r.Changes {
-		if c.Do == flcDate && c.Date == flShot || c.Do == flcNumber && c.Order == 1+flShot {
+		if c.Do == flcDate && c.Date == flShot || c.Do == flcNumber && c.Order == 1+flShot || c.Do == flcDates && c.Where == flSetPhoto {
+			if r.Deep {
+				return flTakenAll
+			}
+			return flTakenHere
+		}
+	}
+	return flTakenNone
+}
+
+// wantsMusic says which music files have to be asked for their tags.
+func (r flRule) wantsMusic() int {
+	for _, c := range r.Changes {
+		if c.Do == flcMusic {
 			if r.Deep {
 				return flTakenAll
 			}
@@ -143,6 +163,7 @@ type flWork struct {
 	find    *regexp.Regexp
 	numbers map[string]int
 	digits  int
+	when    time.Time // a date the person wrote
 }
 
 var flGroupRef = regexp.MustCompile(`\$(\d+)`)
@@ -163,6 +184,12 @@ func (c flChange) ready() (flWork, error) {
 		}
 		if c.Pattern {
 			w.Text = flGroupRef.ReplaceAllString(c.Text, "$${$1}")
+		}
+	}
+	if c.Do == flcDates && c.Where == flSetTo && strings.TrimSpace(c.Text) != "" {
+		var err error
+		if w.when, err = flReadDate(c.Text); err != nil {
+			return w, err
 		}
 	}
 	return w, nil
@@ -302,6 +329,12 @@ func (w *flWork) apply(i flItem, folder, stem, end string) (string, string) {
 		if w.Text != "" {
 			stem = w.Text
 		}
+	case flcMusic:
+		if name, why := flFromTags(i.Music, w.Form); why == "" {
+			stem = name
+		}
+	case flcList:
+		stem, end = w.list.name(i, stem, end)
 	case flcEnding:
 		if i.Dir {
 			break
@@ -378,6 +411,8 @@ func flPlanRename(l flLook, g flGuard, r flRule, off map[string]bool, now time.T
 			dated[c.Date] = true
 		} else if c.Do == flcNumber && c.Order > 0 {
 			dated[c.Order-1] = true
+		} else if c.Do == flcDates && c.Where == flSetPhoto {
+			dated[flShot] = true
 		}
 		work = append(work, w)
 	}
@@ -420,6 +455,12 @@ func flPlanRename(l flLook, g flGuard, r flRule, off map[string]bool, now time.T
 			why = flNoPhotoDate
 		case dated[flBorn] && i.Born.IsZero() || dated[flChanged] && i.When.IsZero():
 			why = "Windows does not know this date"
+		case !i.Dir:
+			for _, w := range work {
+				if w.Do == flcMusic && why == "" {
+					_, why = flFromTags(i.Music, w.Form)
+				}
+			}
 		}
 		if why != "" {
 			p.Skips = append(p.Skips, flSkip{i.Path, why})
@@ -462,6 +503,33 @@ func flPlanRename(l flLook, g flGuard, r flRule, off map[string]bool, now time.T
 	}
 	var open []change
 	stays := flTaken(l.Items) // the names that are there in the end
+	stamps := map[string]*flDated{}
+	for _, i := range on {
+		d := flDated{Was: i.Write, Now: i.Write}
+		for n := range work {
+			if work[n].Do == flcDates && !i.Dir && i.Write != 0 {
+				d = work[n].date(i, d)
+			}
+		}
+		if d.BornWas == d.BornNow {
+			d.BornWas, d.BornNow = 0, 0
+		}
+		if full := flJoin(l.Root, i.Path); d.Now == d.Was && d.BornNow == 0 {
+		} else if !flDateFits(d.Now) || d.BornNow != 0 && !flDateFits(d.BornNow) {
+			p.Skips = append(p.Skips, flSkip{i.Path, "The new date would lie before 1980 or after 2107"})
+			continue
+		} else {
+			// Before the names, so that the path is still this one.
+			d := d
+			stamps[full] = &d
+			p.add(flStep{From: full, Stamp: &d})
+		}
+	}
+	for _, w := range work {
+		if w.Do == flcList && w.list != nil {
+			p.Unfit = append(p.Unfit, w.list.unfit(items)...)
+		}
+	}
 	for _, i := range on {
 		to := name(i)
 		if to == i.name() {
@@ -524,7 +592,12 @@ func flPlanRename(l flLook, g flGuard, r flRule, off map[string]bool, now time.T
 	// ticked with the name it would have.
 	to := make(map[string]flStep, len(p.Steps))
 	for _, s := range p.Steps {
-		to[s.From] = s
+		if s.Stamp == nil {
+			s.Stamp = stamps[s.From]
+			to[s.From] = s
+		} else if _, has := to[s.From]; !has {
+			to[s.From] = s
+		}
 	}
 	for _, i := range items {
 		full := flJoin(l.Root, i.Path)
@@ -555,6 +628,8 @@ func flSummary(all []flChange) string {
 			text = "date"
 		case c.Do == flcFolder:
 			text = "folder's name"
+		case c.Do == flcMusic:
+			text = "music tags"
 		}
 		if len(parts) > 0 && !strings.HasPrefix(text, `"`) {
 			text = strings.ToLower(text[:1]) + text[1:]

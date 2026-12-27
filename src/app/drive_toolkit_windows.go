@@ -247,10 +247,14 @@ func runDriveToolkit() error {
 	quit := func() { leave = true; win.Close() }
 	prefs := mvLoadPrefs(a.update.settingsDir)
 	shell := &mvShell{Prefs: prefs, Upd: screens.NewUpdater(api), WindowsDark: mvDark, Quit: quit,
-		Limited: !a.admin, First: mvTabFrom(os.Args[1:]) + 1, Unlock: ulPathFrom(os.Args[1:]),
+		Limited: !a.admin, First: mvTabFrom(os.Args[1:]) + 1, Ask: exFrom(os.Args[1:]),
+		Menu: exMenu, SetMenu: exSetMenu,
 		Elevate:  func(args ...string) error { return mvElevate(args...) },
 		Show:     func(dark bool) { win.SetDark(dark); win.UI.SetTheme(look(dark)) },
 		OpenLogs: eng.showLog}
+	if tab := shell.Ask.tab(); tab >= 0 {
+		shell.First = tab + 1
+	}
 	if shell.Limited {
 		shell.Pending = mvPending()
 	}
@@ -287,6 +291,8 @@ func runDriveToolkit() error {
 			go a.cleanupAfterHealthyUpdate()
 			a.startUpdateScheduler()
 			shell.Upd.Start()
+			go exFollow()
+			go exListen(a.shutdown, func(ask exAsk) { w.Post(func() { screen.openAsked(ask) }) })
 			if a.admin && hasArgument(os.Args[1:], mvUpdateArg) {
 				go a.mvFetchUpdate()
 			}
@@ -379,6 +385,7 @@ func mvAlreadyOpen() bool {
 	class, _ := windows.UTF16PtrFromString(win32.ClassName)
 	title, _ := windows.UTF16PtrFromString(windowName)
 	if hwnd, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title))); hwnd != 0 {
+		exHandOver(exFrom(os.Args[1:]))
 		bringWindowToFront(hwnd)
 		return true
 	}

@@ -44,6 +44,10 @@ In rules 440 to 499 "the app" is Server Inventory and Migration Manager, and `re
 | [1006](rules/1001-1010.md#rule-1006) | The full test finds drives that claim more room than they have |
 | [1007](rules/1001-1010.md#rule-1007) | The health history: what is kept, and what counts as worse |
 | [1008](rules/1001-1010.md#rule-1008) | The background health check: off at first, never as administrator |
+| [1009](rules/1001-1010.md#rule-1009) | Copy and sync folders: one way, set aside instead of deleted, checked, undone |
+| [1010](rules/1001-1010.md#rule-1010) | Rename from music tags or a list, and change the dates of files |
+| [1011](rules/1011-1020.md#rule-1011) | Sorting rules of one's own |
+| [1012](rules/1011-1020.md#rule-1012) | Drive Toolkit in Explorer's right-click menu, off until turned on |
 | [1016](rules/1011-1020.md#rule-1016) | FAT32 up to 2 TB is written by the program itself and read back; GPT or MBR can be chosen |
 | [1017](rules/1011-1020.md#rule-1017) | Erasing a drive for good overwrites it once and reads it all back; an NVMe drive can erase itself |
 | [1018](rules/1011-1020.md#rule-1018) | Finding lost partitions only reads the drive and puts nothing back |

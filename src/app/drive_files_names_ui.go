@@ -25,6 +25,8 @@ func (s *mvScreen) newChange(do int) flChange {
 		c.Where = flBehind
 	case flcRemove:
 		c.N, c.Pos = 1, 1
+	case flcDates:
+		c.N = 1
 	}
 	return c
 }
@@ -33,6 +35,7 @@ func (s *mvScreen) newChange(do int) flChange {
 // their date first, the folder is listed again.
 func (s *mvScreen) renames() {
 	h := &s.files
+	s.readLists()
 	if h.root != "" && !h.asked.covers(h.wants()) {
 		off := h.off
 		s.lookFiles()
@@ -49,6 +52,38 @@ func (h *flScreen) change(id int) *flChange {
 		}
 	}
 	return &flChange{} // removed meanwhile
+}
+
+// readLists reads the lists that a saved set names.
+func (s *mvScreen) readLists() {
+	h := &s.files
+	for i := range h.rule.Changes {
+		if c := &h.rule.Changes[i]; c.Do == flcList && c.File != "" && c.list == nil {
+			raw, err := s.eng.ReadList(c.File)
+			if err == nil {
+				c.list, err = flReadList(raw)
+			}
+			if err != nil {
+				s.shell.toast.Notice(err.Error()+".", true)
+				c.File, c.list = "", nil
+			}
+		}
+	}
+}
+
+func (s *mvScreen) pickList(id int) {
+	go func() {
+		p, err := s.eng.PickFile("Choose the list with the old and the new names", "")
+		s.Post(func() {
+			if err != nil {
+				s.shell.toast.Notice(err.Error(), true)
+			} else if p != "" {
+				c := s.files.change(id)
+				c.File, c.list = p, nil
+				s.renames()
+			}
+		})
+	}()
 }
 
 func (s *mvScreen) nameOptions() []ui.Widget {
@@ -250,6 +285,47 @@ func (s *mvScreen) nameChange(n int, now flChange) ui.Widget {
 		rows = [][]ui.Widget{{where("In front", "Behind", "Instead of it"), apart()}}
 	case flcName:
 		rows = [][]ui.Widget{{text("name", "Holiday", now.Text, 240, func(c *flChange, v string) { c.Text = v })}, {word("Add a number after it to tell them apart.")}}
+	case flcMusic:
+		var forms []string
+		for _, f := range flMusicForms {
+			forms = append(forms, f.Name)
+		}
+		rows = [][]ui.Widget{{choose(forms, now.Form, 240, func(c *flChange, i int) { c.Form = i })},
+			{mvText("For MP3, FLAC, M4A, Ogg and Opus. Files without these tags keep their name.", 12.5, ui.WeightNormal, ui.ToneMuted)}}
+	case flcList:
+		rows = [][]ui.Widget{{ui.SecondaryButton("Choose a list…", "file", func() { s.pickList(id) })}}
+		about := "A CSV file from Excel, or a text file: the name now, then the new name."
+		if now.list != nil {
+			about = flBase(now.File) + ": " + spCount(int64(len(now.list.rows)), "name")
+			if n := len(h.plan.Unfit); n > 0 {
+				about += ". No file here for " + hpNumber(int64(n)) + " of them, such as " + h.plan.Unfit[0]
+			}
+			if now.list.twice > 0 {
+				about += ". " + spCount(int64(now.list.twice), "row") + " left out, because the old name stands in the list twice"
+			}
+			about += "."
+		}
+		rows = append(rows, []ui.Widget{mvText(about, 12.5, ui.WeightNormal, ui.ToneMuted)})
+	case flcDates:
+		row := []ui.Widget{choose([]string{"Later by", "Earlier by", "To this date", "To when the photo was taken"}, now.Where, 200, func(c *flChange, i int) { c.Where = i })}
+		switch now.Where {
+		case flLater, flEarlier:
+			var units []string
+			for _, u := range flUnits {
+				units = append(units, u.Name)
+			}
+			rows = [][]ui.Widget{row, {number("shift", now.N, func(c *flChange, i int) {
+				if i <= 1000000 {
+					c.N = i
+				}
+			}), choose(units, now.Form, 110, func(c *flChange, i int) { c.Form = i })}}
+		case flSetTo:
+			rows = [][]ui.Widget{row, {text("date", "2026-12-24 15:30", now.Text, 200, func(c *flChange, v string) { c.Text = v })}}
+		default:
+			rows = [][]ui.Widget{row}
+		}
+		rows = append(rows, []ui.Widget{tick("The date of creation too", now.Born, func(c *flChange, on bool) { c.Born = on })},
+			[]ui.Widget{mvText("The names stay. Folders keep their dates.", 12.5, ui.WeightNormal, ui.ToneMuted)})
 	case flcEnding:
 		row := []ui.Widget{where("lowercase", "UPPERCASE", "Another one")}
 		if now.Where == flEndOther {
@@ -287,9 +363,13 @@ func (s *mvScreen) namesList() ui.Widget {
 		}
 		folders = folders || st.Dir
 	}
+	dates := false
+	for _, c := range h.rule.Changes {
+		dates = dates || c.Do == flcDates
+	}
 	l := h.names
-	if l == nil || len(l.Columns) != 2 {
-		l = ui.NewList([]*ui.ListColumn{
+	if l == nil || len(l.Columns) != map[bool]int{false: 2, true: 3}[dates] {
+		cols := []*ui.ListColumn{
 			{Key: "from", Title: "Now", Width: 300, Text: func(k string) string { return flShort(k, h.root) }},
 			{Key: "to", Title: "New name", Width: 300, Text: func(k string) string {
 				if st := h.shown[k]; st.To != "" {
@@ -297,7 +377,17 @@ func (s *mvScreen) namesList() ui.Widget {
 				}
 				return "Stays as it is"
 			}},
-		}, nil)
+		}
+		if dates {
+			cols = append(cols, &ui.ListColumn{Key: "date", Title: "New date", Width: 170, Text: func(k string) string {
+				if st := h.shown[k]; st.Stamp != nil {
+					return uiWhen(flTimeOf(st.Stamp.Now))
+				}
+				return ""
+			}})
+			cols[0].Width, cols[1].Width = 210, 210
+		}
+		l = ui.NewList(cols, nil)
 		l.RowH, l.Squeeze, l.Checks = 28, 0.4, true
 		l.Base().Grow, l.Base().Shrink = 1, true
 		l.OnContext = func(key string, at ui.Point) { s.fileMenu(key, at) }

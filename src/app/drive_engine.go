@@ -64,6 +64,7 @@ type mvEngine interface {
 	LinkSpot(at, to string) flSpot
 	PathThere(path string) bool
 	PickFile(title, at string) (string, error)
+	ReadList(path string) ([]byte, error)
 	FilesThere(root, dest string) flThere
 	PickFolder(title, at string) (string, error)
 
