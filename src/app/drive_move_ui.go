@@ -163,6 +163,7 @@ func newMoveScreen(eng mvEngine, grow screens.API) *mvScreen {
 // Start opens the page that waits for something, and finishes the first start
 // on the new drive. No drive is read until a button is pressed (rule 461).
 func (s *mvScreen) Start() {
+	s.hhStart()
 	defer func() {
 		if s.shell.Unlock != "" && s.tab == mvTabUnlock {
 			s.unlock(s.shell.Unlock)

@@ -51,7 +51,7 @@ func (m *mvWindows) SpeedStatus() sdStatus {
 	st.Result = st.Result.copy()
 	if l := j.load; st.Running && l != nil {
 		took := time.Since(j.begun).Seconds()
-		if took > 0.2 {
+		if took > 0.2 && l.live.Load() > 0 {
 			st.Speed = float64(l.live.Load()) / took / 1e6
 		}
 		if j.limit > 0 {
@@ -110,7 +110,7 @@ func (m *mvWindows) SpeedStart(ask sdAsk) error {
 	if err := ask.check(); err != nil {
 		return err
 	}
-	if m.Status().Running || m.ShiftStatus().Running || m.PartStatus().Running || m.CleanStatus().Cleaning || m.FilesStatus().changing() {
+	if m.Status().Running || m.ShiftStatus().Running || m.PartStatus().Running || m.LostStatus().Running || m.CleanStatus().Cleaning || m.FilesStatus().changing() {
 		return errors.New("Wait until the other work on the drives is finished")
 	}
 	if (ask.NoWrite || ask.Through) && !isAdministrator() {
@@ -140,6 +140,8 @@ func (m *mvWindows) SpeedStart(ask sdAsk) error {
 		title := "Test the speed of "
 		if ask.Through {
 			title = "Read everything on "
+		} else if ask.Full {
+			title = "Write to and read back "
 		}
 		log, end := m.openLog(nil, "%s", title+ask.Letter+":")
 		defer end()
@@ -207,6 +209,9 @@ func (m *mvWindows) speedTest(ask sdAsk, log mvLog) error {
 		}
 	}
 	heat()
+	if ask.Full {
+		return m.fullTest(ask, d, heat, log)
+	}
 	load := &sdLoad{size: ask.Size, stop: &j.halt}
 	if ask.NoWrite || ask.Through {
 		err = sdFromVolume(ask, load)
@@ -565,6 +570,7 @@ func sdNoRoom(err error) error {
 func (m *mvWindows) speedSweep() {
 	m.speed.sweep.Lock()
 	defer m.speed.sweep.Unlock()
+	m.fullSweep()
 	record := m.speedFile("speed-test-file.txt")
 	raw, err := os.ReadFile(record)
 	if err != nil {

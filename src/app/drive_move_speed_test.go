@@ -19,6 +19,11 @@ import (
 func sdExample(ask sdAsk) *sdResult {
 	r := &sdResult{ID: "1", At: time.Date(2026, 12, 20, 15, 4, 0, 0, time.Local), App: "0.9.0", Ask: ask, Hottest: 52, Scores: make([][sdWays]sdScore, len(ask.Tests)),
 		Drive: sdDrive{Number: 0, Name: "Example NVMe 1TB", Bus: "NVMe", Kind: sdNVMe, Disks: 1, Bytes: 900 * growGiB, Free: 300 * growGiB, Link: sdLink{4, 4, 4, 4}}}
+	if ask.Full {
+		r.Drive = sdDrive{Number: 3, Name: "Example USB Stick", Bus: "USB", Kind: sdUSB, Disks: 1, Bytes: 119 * growGiB, Free: 119 * growGiB}
+		r.Ask.Letter, r.Hottest, r.Full = "E", hpNone, fdExample(ask.Part, ask.Part > 0)
+		return r
+	}
 	if ask.Through {
 		c := newSdCourse(200 * growGiB)
 		at, now := int64(0), 0.0
