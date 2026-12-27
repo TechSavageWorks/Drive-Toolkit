@@ -42,3 +42,12 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 - A power cut while Windows shrinks a partition is not tested.
 - Starting from a drive that was copied in a USB enclosure and then put inside is not covered by an automatic test.
 - The button test (`scripts/test_drive_toolkit_buttons.sh`) takes about 15 minutes, the checks on virtual disks about 25, a whole Windows move in a VM most of an hour.
+
+## Speed test: open work (handed over 2026-12-26, branch `claude/speed-lab`)
+
+- **State:** in 0.8.17, rules 1002 to 1004. Compared with DiskSpd on GitHub's NVMe drive (560 to 570 MB/s) twice, 7 runs each: with up to 32 requests waiting the medians are within 3.8%. `drive-toolkit-speed.yml` repeats it.
+- **Not compared:** a real hard disk, a USB drive, a faster NVMe drive. Read from Windows' cache at about 9 GB/s it came out up to 7% lower than DiskSpd, so a very fast drive may read a little low.
+- **Not tried on real hardware:** the read test, and "Show all values" with a SATA drive or a USB adapter.
+- **This branch** is not for `main` as it is: `release/VERSION` and `docs/releases/0.8.18.md` only ask for a signed test program. Worth taking over is the `PAIR` line in `TestMoveSpeedAgainstDiskSpd`: it prints each pair with its time, so pairs measured while the disk was busy can be left out.
+- **Hard disk comparison:** VM DTSPEED on the lab computer (off, disk T:, DiskSpd inside) needs the test program signed (`[signed tests]`) and the host's disk idle.
+- **Also open:** pictures of the speed test, read test and all values for the README. The `test` job prints them as `PICTURE` lines.
