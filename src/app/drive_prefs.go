@@ -140,6 +140,7 @@ func (s *mvScreen) openSettings() {
 func (s *mvScreen) attach(h *mvShell) {
 	s.shell = h
 	s.space.opt.load(h.Prefs)
+	s.speed.load(h.Prefs)
 	h.toast = screens.NewToaster(func() *ui.Ctx { return s.Ctx() })
 	h.Upd.Post = func(f func()) { s.Post(f) }
 	h.Upd.Relayout = func() { s.Relay() }
@@ -195,6 +196,9 @@ func (s *mvScreen) mayClose(refusal string) bool {
 	case s.eng.CleanStatus().Cleaning:
 		title, yes = "Stop the clean-up and close?", "Stop and close"
 		text = "Windows is still removing files. What is already removed stays removed."
+	case s.eng.SpeedStatus().Running:
+		title, yes = "Stop the test and close?", "Stop and close"
+		text = "A drive is still being tested. Your files are not touched, and the test file is removed."
 	default:
 		return true
 	}
@@ -219,7 +223,7 @@ func (s *mvScreen) mayClose(refusal string) bool {
 
 // mvInstallBlock says why an update cannot be installed now.
 func mvInstallBlock(eng mvEngine, refusal string) error {
-	if refusal != "" || eng.Status().Running || eng.ShiftStatus().Running || eng.PartStatus().Running || eng.CleanStatus().Cleaning || eng.FilesStatus().changing() {
+	if refusal != "" || eng.Status().Running || eng.ShiftStatus().Running || eng.PartStatus().Running || eng.CleanStatus().Cleaning || eng.FilesStatus().changing() || eng.SpeedStatus().Running {
 		return errors.New(screens.UpdBusy)
 	}
 	return nil

@@ -2,7 +2,7 @@
 
 <h1 align="center">Drive Toolkit</h1>
 
-<p align="center"><b>Move Windows to a new drive, change partitions, and see how healthy and how full your drives are.</b></p>
+<p align="center"><b>Move Windows to a new drive, change partitions, and see how healthy, how fast and how full your drives are.</b></p>
 
 <p align="center">
 <a href="https://github.com/TechSavageWorks/Drive-Toolkit/releases/latest"><img src="https://img.shields.io/github/v/release/TechSavageWorks/Drive-Toolkit" alt="Latest release"></a>
@@ -64,6 +64,10 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 
 - **Drives are read only when you press a button.** Opening the app or a page, or picking a drive, reads nothing. After the press the drives show first; their health and what is on them follow, also when a drive has to wake up.
 - **Drive health** is what the drive itself reports. Drives behind common ASMedia, Realtek and JMicron USB adapters are asked through the adapter. Others pass no report on, and then it says so. Not yet tested with a physical USB adapter.
+- **Speed test** measures large files and small pieces, reading and writing, with the tests other programs use too (SEQ1M Q8T1, RND4K Q1T1 and so on). It says whether the drive is as fast as its kind should be, and marks a number that something else may have changed. Before it starts it says how much it writes. The test file is removed afterwards, also after a crash. A test that only reads is there too.
+- **Read test** reads everything stored on a drive once and shows where it pauses, gets slow or cannot be read. Nothing is written.
+- **Earlier results** are kept on this computer, so that you can compare drives, and one drive over time.
+- **Show all values** lists everything a drive reports about itself, with its firmware and connection.
 - **One look, seven views:** a map of the largest folders, rings, a folder tree, the largest files with a search, file types, age, and what grew. They all show the folder you opened and the file you picked. Press **Scan C:** to look through a drive. The result stays while the app is open; **Refresh** scans it again. **Scan a folder…** does the same for one folder.
 - **Fast:** on NTFS drives Drive Toolkit reads the drive's own list of files. Other drives are read folder by folder, which takes longer.
 - **Explained:** click the page file, WinSxS and other large things of Windows to see what they are for and whether they can go.

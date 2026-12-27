@@ -66,6 +66,7 @@ type mvWindows struct {
 	space  spJob
 	part   ptJob
 	files  flJob
+	speed  sdJob
 	half   *mvPlan  // a copy whose catch-up stopped while it was written
 	bases  *mvBases // what the copy being finished holds (rule 494)
 }

@@ -79,4 +79,12 @@ type mvEngine interface {
 	WatchStart() error
 	WatchStop()
 	Watch(acAsk) acView
+
+	// SpeedStart begins the speed test or the read test (rules 502 and 503),
+	// SpeedStop ends it early. Earlier results are kept until SpeedForget.
+	SpeedStart(sdAsk) error
+	SpeedStop()
+	SpeedStatus() sdStatus
+	SpeedPast() []sdResult
+	SpeedForget(id string) error
 }

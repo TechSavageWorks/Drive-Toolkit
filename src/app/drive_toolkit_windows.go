@@ -233,6 +233,7 @@ func runDriveToolkit() error {
 	eng.record().bringOver(a.update.appDataRoot)
 	eng.record().note("Drive Toolkit %s opened %s.", appVersion, rights)
 	growSeen = eng.extended
+	go eng.speedSweep()
 	var screen *mvScreen
 	api := mvGrowAPI{a, eng, func() { screen.Post(func() { screen.elevate(mvUpdateArg) }) }}
 	screen = newMoveScreen(eng, api)
@@ -289,6 +290,7 @@ func runDriveToolkit() error {
 	shell.Upd.Stop()
 	close(a.shutdown)
 	// The copy and a drive extension end properly before the program does.
+	eng.speedEnd()
 	eng.job.stop(true)
 	eng.shift.stop(true)
 	acOnly.stop()

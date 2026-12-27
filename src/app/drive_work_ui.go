@@ -69,6 +69,13 @@ func (s *mvScreen) work() []mvWork {
 		}
 		out = append(out, w)
 	}
+	if st := s.speed.st; st.Running {
+		w := mvWork{mvTabHealth, "Testing the speed of a drive", s.speed.live(), st.Part}
+		if st.Result != nil && st.Result.Ask.Through {
+			w.title = "Reading a whole drive"
+		}
+		out = append(out, w)
+	}
 	return out
 }
 
@@ -141,6 +148,11 @@ func (s *mvScreen) showWork(tab int) {
 	if tab == mvTabSpace {
 		s.space.view = spViewClean
 	}
+	if tab == mvTabHealth && s.speed.st.Result != nil {
+		if s.speed.view = sdViewSpeed; s.speed.st.Result.Ask.Through {
+			s.speed.view = sdViewThrough
+		}
+	}
 	s.ended = mvEnded{}
 	s.tabs.Pick(tab)
 }
@@ -166,7 +178,7 @@ func (s *mvScreen) hold(b *ui.Button) {
 	}
 	what := "the work on the drives"
 	if w := s.work(); len(w) > 0 {
-		what = map[int]string{mvTabMove: "the copy of Windows", mvTabParts: "the change to a partition", mvTabSpace: "the clean-up", mvTabFiles: "the work on your files"}[w[0].tab]
+		what = map[int]string{mvTabMove: "the copy of Windows", mvTabParts: "the change to a partition", mvTabSpace: "the clean-up", mvTabFiles: "the work on your files", mvTabHealth: "the test of a drive"}[w[0].tab]
 	}
 	b.Disabled, b.Tooltip = true, "Wait until "+what+" is finished"
 }

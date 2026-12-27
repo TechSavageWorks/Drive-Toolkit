@@ -257,7 +257,7 @@ func (w *evWindow) settle() {
 			quiet.Reset(8 * time.Millisecond)
 			continue
 		case <-quiet.C:
-			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched {
+			if !w.s.reading && !w.s.started && !w.s.busy() && !w.s.files.watched && !w.s.part.watched && !w.s.space.watched && !w.s.speed.watched {
 				w.u.Layout()
 				return
 			}
@@ -417,7 +417,7 @@ func (w *evWindow) controls() []evControl {
 					})
 				}
 			}
-		case *acCards, *mvLayout, *spDeep, *spTree, *spRings, *spBars:
+		case *acCards, *sdGrid, *sdGraph, *mvLayout, *spDeep, *spTree, *spRings, *spBars:
 			for i, part := range []float64{.03, .2, .5, .8} {
 				part := part
 				press := func(button int) {

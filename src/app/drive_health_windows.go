@@ -73,7 +73,14 @@ func hpReadDrive(number int, bus, device string) hpCheck {
 	defer windows.CloseHandle(h)
 	for _, property := range []uint32{hpDeviceProtocol, hpAdapterProtocol} {
 		for _, space := range []uint32{0, 0xFFFFFFFF} {
-			if check, ok := hpNVMe(hpNVMeLog(h, property, space)); ok {
+			if check, ok := hpNVMe(hpNVMePage(h, property, 2, 2, space, 512)); ok {
+				hpController(&check, hpNVMePage(h, property, 1, 1, 0, 4096))
+				if l := sdLinkOf(number); l.known() {
+					check.About.Link = l.text()
+					if l.less() {
+						check.About.Slower = fmt.Sprintf("It can use PCIe %d.0 x%d, so another slot may be faster.", l.MostGen, l.MostLan)
+					}
+				}
 				return check
 			}
 		}
@@ -83,6 +90,10 @@ func hpReadDrive(number int, bus, device string) hpCheck {
 	var n uint32
 	if windows.DeviceIoControl(h, ioctlStoragePredictFailure, nil, 0, &out[0], uint32(len(out)), &n, nil) == nil && n >= 4 {
 		if check, ok := hpSATA(out[4:n], binary.LittleEndian.Uint32(out) != 0); ok {
+			if bus != "USB" {
+				check.Limits = hpATA(h, 0xD1, 0xB0)
+				hpIdentity(&check, hpATA(h, 0, 0xEC))
+			}
 			return check
 		}
 	}
@@ -158,12 +169,37 @@ func hpSCSI(h windows.Handle, a hpAsk) []byte {
 	return b[data:]
 }
 
-// hpNVMeLog asks for the health log with Windows' own NVMe pass-through.
-func hpNVMeLog(h windows.Handle, property, space uint32) []byte {
-	const head, protocol, length = 8, 40, 512
+// hpATA asks a SATA drive for 512 bytes: IDENTIFY DEVICE (EC), or the limits
+// of its attributes (B0 with D1).
+func hpATA(h windows.Handle, feature, command byte) []byte {
+	const (
+		ioctlATAPassThrough = 0x0004D02C
+		head, total         = 48, 48 + 512
+	)
+	b := make([]byte, total) // ATA_PASS_THROUGH_EX, the data
+	binary.LittleEndian.PutUint16(b, head)
+	binary.LittleEndian.PutUint16(b[2:], 1|2) // ready first, data comes in
+	binary.LittleEndian.PutUint32(b[8:], 512)
+	binary.LittleEndian.PutUint32(b[12:], 5) // seconds
+	binary.LittleEndian.PutUint64(b[24:], head)
+	b[40], b[41], b[46] = feature, 1, command
+	if command == 0xB0 {
+		b[43], b[44] = 0x4F, 0xC2
+	}
+	var n uint32
+	if windows.DeviceIoControl(h, ioctlATAPassThrough, &b[0], total, &b[0], total, &n, nil) != nil || n < total || b[46]&1 != 0 {
+		return nil // b[46] is the drive's status now
+	}
+	return b[head:]
+}
+
+// hpNVMePage asks with Windows' own NVMe pass-through, for a page of the
+// drive's log (kind 2) or for what the controller says about itself (kind 1).
+func hpNVMePage(h windows.Handle, property, kind, page, space, length uint32) []byte {
+	const head, protocol = 8, 40
 	b := make([]byte, head+protocol+length)
 	for i, v := range []uint32{property, 0, // STORAGE_PROPERTY_QUERY, PropertyStandardQuery
-		3, 2, 2, space, protocol, length} { // NVMe, a log page, page 2, where the data goes
+		3, kind, page, space, protocol, length} { // NVMe, what, where the data goes
 		binary.LittleEndian.PutUint32(b[4*i:], v)
 	}
 	var n uint32

@@ -17,6 +17,9 @@ import (
 )
 
 type mvFakeEngine struct {
+	speed  sdStatus
+	tried  []sdAsk
+	tested []sdResult
 	mu     sync.Mutex
 	facts  mvFacts
 	st     mvStatus
@@ -200,6 +203,40 @@ func (e *mvFakeEngine) Part(c ptChange) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.change, e.part = &c, ptStatus{Running: true, Do: c.Do}
+	return nil
+}
+
+func (e *mvFakeEngine) SpeedStart(a sdAsk) error {
+	e.with(func() {
+		e.tried = append(e.tried, a)
+		e.speed = sdStatus{Running: true, Test: -1, Doing: "Creating the test file", Result: &sdResult{Ask: a, Hottest: hpNone, Scores: make([][sdWays]sdScore, len(a.Tests))}}
+	})
+	return nil
+}
+func (e *mvFakeEngine) SpeedStop() {
+	e.with(func() {
+		if e.speed.Running {
+			e.speed.Running, e.speed.Canceled, e.speed.Error = false, true, "context canceled"
+		}
+	})
+}
+func (e *mvFakeEngine) SpeedStatus() (st sdStatus) {
+	e.with(func() { st = e.speed; st.Result = st.Result.copy() })
+	return st
+}
+func (e *mvFakeEngine) SpeedPast() (all []sdResult) {
+	e.with(func() { all = append(all, e.tested...) })
+	return all
+}
+func (e *mvFakeEngine) SpeedForget(id string) error {
+	e.with(func() {
+		for i := range e.tested {
+			if e.tested[i].ID == id {
+				e.tested = append(append([]sdResult{}, e.tested[:i]...), e.tested[i+1:]...)
+				return
+			}
+		}
+	})
 	return nil
 }
 
@@ -855,7 +892,7 @@ func TestMoveWindowStaysOpenDuringACopy(t *testing.T) {
 	if p := w.press("button Show"); p != "" || s.tab != mvTabMove || s.page != mvPageCopy {
 		t.Fatal(p, s.tab, s.page)
 	}
-	w.press("switch Drive health")
+	w.press("switch Health and speed")
 	s.stay = true
 	s.progress(mvStatus{Catching: true, Done: true, Erased: true, Step: mvCatchBoot, Changed: growGiB})
 	if page := w.page(); s.tab != mvTabHealth || !strings.Contains(page, "Catch up / Finished.") {
