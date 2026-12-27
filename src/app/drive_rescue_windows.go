@@ -22,6 +22,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -94,6 +95,12 @@ func (m *mvWindows) makeRescue(ctx context.Context, ask bkAsk, log mvLog) error 
 		return err
 	}
 	files = append(files, rsFile{start, `EFI\Boot\bootx64.efi`}, rsFile{start, `EFI\Microsoft\Boot\bootmgfw.efi`})
+	// Windows Recovery has no upright Segoe UI and shows the slanted one.
+	for _, name := range rsFonts {
+		if from := filepath.Join(os.Getenv("SystemRoot"), "Fonts", name); (flWindows{}).Exists(from) {
+			files = append(files, rsFile{from, `Fonts\` + name})
+		}
+	}
 	note, err := json.Marshal(rsMark{Program: appVersion, Made: time.Now(), Windows: made})
 	if err != nil {
 		return err
@@ -357,7 +364,38 @@ func rsStarted() error {
 	if _, err := os.Stat(mvSystemTool("wpeinit.exe")); err == nil {
 		_, _ = mvRun(ctx, "wpeinit.exe")
 	}
+	rsAddFonts(home)
 	return os.Setenv("LOCALAPPDATA", home)
+}
+
+var (
+	rsFonts           = []string{"segoeui.ttf", "seguisb.ttf", "segoeuib.ttf"}
+	rsAddFontResource = windows.NewLazySystemDLL("gdi32.dll").NewProc("AddFontResourceW")
+)
+
+// rsAddFonts takes this computer's fonts from the rescue drive. They are copied
+// first, so the drive can be unplugged. Without them the text is slanted.
+func rsAddFonts(home string) {
+	for until := time.Now().Add(15 * time.Second); time.Now().Before(until); time.Sleep(time.Second) {
+		f, _ := rsLook()
+		for _, d := range f.Disks {
+			for _, p := range d.Parts {
+				if !d.System || p.Volume == "" {
+					continue
+				}
+				for _, name := range rsFonts {
+					to := filepath.Join(home, name)
+					if mvCopyFile(strings.TrimSuffix(p.Volume, `\`)+`\Fonts\`+name, to) != nil {
+						continue
+					}
+					if path, err := windows.UTF16PtrFromString(to); err == nil {
+						_, _, _ = rsAddFontResource.Call(uintptr(unsafe.Pointer(path)))
+					}
+				}
+				return
+			}
+		}
+	}
 }
 
 // rsLook reads the drives without WMI and PowerShell.
