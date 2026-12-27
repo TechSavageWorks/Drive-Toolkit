@@ -1,0 +1,37 @@
+name: Try one disk test
+# Only while pull request 5 is being fixed; it leaves before the merge.
+on:
+  push:
+    branches: [claude/project-thread-04ykok]
+permissions:
+  contents: read
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.20.14
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
+          python .\scripts\build_drive_toolkit.py --tests
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - shell: powershell
+        run: |
+          $all = Get-Content .\scripts\Test-DriveToolkitTools.ps1
+          $from = ($all | Select-String -SimpleMatch '# Disk images made').LineNumber - 1
+          $to = ($all | Select-String -SimpleMatch "TestMoveImagesForReal'").LineNumber - 1
+          $head = ($all | Select-String -Pattern '^try \{').LineNumber - 2
+          $all[0..$head] + $all[$from..$to] + 'if ($failed) { throw $failed[0] }' | Set-Content .\scripts\try.ps1
+          .\scripts\try.ps1

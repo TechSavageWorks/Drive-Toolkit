@@ -43,7 +43,48 @@ func imError(code uintptr) error {
 	}
 }
 
+// imOpenV2 is OPEN_VIRTUAL_DISK_PARAMETERS in its second version, which needs
+// VIRTUAL_DISK_ACCESS_NONE and doesn't know ISO files.
+type imOpenV2 struct {
+	Version, GetInfoOnly, ReadOnly uint32
+	Resiliency                     windows.GUID
+	_                              [16]byte
+}
+
 func imOpen(file string, access uintptr) (windows.Handle, error) {
+	how := permOpenVirtualDiskParametersV1{Version: 1, RWDepth: 1}
+	return imOpenAs(file, access, unsafe.Pointer(&how))
+}
+
+// imOpened opens an image that is open as a drive already, and does something
+// with it. Windows refuses the first way for one that may be changed (seen
+// 2026-12-27), so the others follow.
+func imOpened(file string, access uintptr, do func(windows.Handle) error) error {
+	first := permOpenVirtualDiskParametersV1{Version: 1, RWDepth: 1}
+	reads := permOpenVirtualDiskParametersV1{Version: 1}
+	second, asks := imOpenV2{Version: 2}, imOpenV2{Version: 2, GetInfoOnly: 1}
+	var failed []error
+	for _, way := range []struct {
+		access uintptr
+		how    unsafe.Pointer
+	}{{access, unsafe.Pointer(&first)}, {0, unsafe.Pointer(&second)}, {0, unsafe.Pointer(&asks)}, {access, unsafe.Pointer(&reads)}} {
+		if way.access == 0 && imKind(file) == imISO {
+			continue
+		}
+		h, err := imOpenAs(file, way.access, way.how)
+		if err == nil {
+			err = do(h)
+			windows.CloseHandle(h)
+		}
+		if err == nil {
+			return nil
+		}
+		failed = append(failed, err)
+	}
+	return errors.Join(failed...)
+}
+
+func imOpenAs(file string, access uintptr, how unsafe.Pointer) (windows.Handle, error) {
 	kind := imKind(file)
 	if kind == 0 {
 		return 0, errors.New("Choose an ISO, VHD or VHDX file")
@@ -53,9 +94,8 @@ func imOpen(file string, access uintptr) (windows.Handle, error) {
 		return 0, err
 	}
 	storage := permVirtualStorageType{DeviceID: kind, VendorID: permMicrosoftVendorGUID}
-	how := permOpenVirtualDiskParametersV1{Version: 1, RWDepth: 1}
 	var h windows.Handle
-	code, _, _ := permOpenVirtualDiskProc.Call(uintptr(unsafe.Pointer(&storage)), uintptr(unsafe.Pointer(path)), access, 0, uintptr(unsafe.Pointer(&how)), uintptr(unsafe.Pointer(&h)))
+	code, _, _ := permOpenVirtualDiskProc.Call(uintptr(unsafe.Pointer(&storage)), uintptr(unsafe.Pointer(path)), access, 0, uintptr(how), uintptr(unsafe.Pointer(&h)))
 	return h, imError(code)
 }
 
@@ -89,13 +129,14 @@ func imDrive(h windows.Handle) (string, error) {
 }
 
 func imDetach(file string) error {
-	h, err := imOpen(file, virtualDiskAccessDetach)
+	err := imOpened(file, virtualDiskAccessDetach, func(h windows.Handle) error {
+		if code, _, _ := permDetachVirtualDiskProc.Call(uintptr(h), 0, 0); code != 0 {
+			return syscall.Errno(code)
+		}
+		return nil
+	})
 	if err != nil {
-		return err
-	}
-	defer windows.CloseHandle(h)
-	if code, _, _ := permDetachVirtualDiskProc.Call(uintptr(h), 0, 0); code != 0 {
-		return fmt.Errorf("Windows could not close the disk image: %w", syscall.Errno(code))
+		return fmt.Errorf("Windows could not close the disk image: %w", err)
 	}
 	return nil
 }
@@ -154,12 +195,11 @@ func imLetters(device string) []string {
 // imFind asks Windows which drive an image is open as.
 func imFind(file string) (imImage, error) {
 	out := imImage{File: file, ReadOnly: true}
-	h, err := imOpen(file, virtualDiskAccessGetInfo)
+	err := imOpened(file, virtualDiskAccessGetInfo, func(h windows.Handle) (err error) {
+		out.Device, err = imDrive(h)
+		return err
+	})
 	if err != nil {
-		return out, err
-	}
-	defer windows.CloseHandle(h)
-	if out.Device, err = imDrive(h); err != nil {
 		return out, err
 	}
 	if imKind(file) == imISO {
