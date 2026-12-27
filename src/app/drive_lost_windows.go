@@ -72,7 +72,7 @@ func (m *mvWindows) lostRun(do int, title string, ready func(*lpJob) error, work
 	j := &m.lost
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.st.Running || m.Status().Running || m.ShiftStatus().Running || m.PartStatus().Running {
+	if j.st.Running || m.Status().Running || m.ShiftStatus().Running || m.PartStatus().Running || m.BackupStatus().Running {
 		return errors.New("Wait until the other work on the drives is finished")
 	}
 	if err := ready(j); err != nil {

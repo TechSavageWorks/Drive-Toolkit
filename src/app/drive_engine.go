@@ -113,6 +113,21 @@ type mvEngine interface {
 	SpeedPast() []sdResult
 	SpeedForget(id string) error
 
+	// Backup saves a drive in one file, checks such a file or restores it to a
+	// drive (rules 1013 and 1014). BackupStop ends it early.
+	Backup(bkAsk) error
+	BackupStop()
+	BackupStatus() bkStatus
+	BackupInfo(path string) (bkInfo, error)
+	PickImage(title, at string, all bool) (string, error)
+
+	// Disk images that Windows shows as drives (rule 1015).
+	Images() ([]imImage, error)
+	ImageOpen(file string, change bool) (imImage, error)
+	ImageClose(imImage) error
+	ImageShow(letter string) error
+	ImageCreate(imNew) (imImage, error)
+
 	// The health history (rule 1007). Nothing here asks a drive; Look adds to
 	// it. SetHealthWatch turns the check in the background (rule 1008) on,
 	// with the hours between two checks, or off with 0; HealthSeen says that a

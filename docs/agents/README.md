@@ -48,6 +48,9 @@ In rules 440 to 499 "the app" is Server Inventory and Migration Manager, and `re
 | [1010](rules/1001-1010.md#rule-1010) | Rename from music tags or a list, and change the dates of files |
 | [1011](rules/1011-1020.md#rule-1011) | Sorting rules of one's own |
 | [1012](rules/1011-1020.md#rule-1012) | Drive Toolkit in Explorer's right-click menu, off until turned on |
+| [1013](rules/1011-1020.md#rule-1013) | A backup holds a whole drive in one VHDX file, read back before it gets its name |
+| [1014](rules/1011-1020.md#rule-1014) | A restore checks the backup first, goes on after an interruption, and never puts two copies of one Windows in use |
+| [1015](rules/1011-1020.md#rule-1015) | Disk images open as drives, for reading only unless asked otherwise |
 | [1016](rules/1011-1020.md#rule-1016) | FAT32 up to 2 TB is written by the program itself and read back; GPT or MBR can be chosen |
 | [1017](rules/1011-1020.md#rule-1017) | Erasing a drive for good overwrites it once and reads it all back; an NVMe drive can erase itself |
 | [1018](rules/1011-1020.md#rule-1018) | Finding lost partitions only reads the drive and puts nothing back |

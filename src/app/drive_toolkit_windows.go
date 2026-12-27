@@ -306,6 +306,7 @@ func runDriveToolkit() error {
 	eng.shift.stop(true)
 	eng.wipe.stop(true)
 	eng.lost.stop(true)
+	bkNow.stop(true)
 	acOnly.stop()
 	a.growUI.stopAndWait()
 	if err != nil {

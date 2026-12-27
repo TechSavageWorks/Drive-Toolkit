@@ -80,6 +80,9 @@ jobs:
         shell: powershell
         run: .\scripts\Test-DriveToolkitTools.ps1
   move:
+    # A pull request leaves the published program as it was, and that was moved
+    # in a VM after its release. A change to the VM checks runs them by itself.
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/drive-toolkit-vm.yml
     with:
       published: true
