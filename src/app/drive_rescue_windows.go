@@ -306,8 +306,7 @@ func rsSame(ctx context.Context, from, to string, step func(string, int64)) erro
 	if err != nil {
 		return fmt.Errorf("reading the USB drive: %w", err)
 	}
-	back := os.NewFile(uintptr(h), to)
-	defer back.Close()
+	defer windows.CloseHandle(h)
 	want, got := make([]byte, mvChunk), mvBuffer(mvChunk)
 	for at := int64(0); ; at += mvChunk {
 		if err := ctx.Err(); err != nil {
@@ -320,11 +319,13 @@ func rsSame(ctx context.Context, from, to string, step func(string, int64)) erro
 		if n == 0 {
 			return nil
 		}
-		m, err := back.ReadAt(got, at)
-		if err != nil && err != io.EOF {
+		// One call for each part: os.File asks again behind a short last one,
+		// where Windows refuses a reading past its memory.
+		m, place := uint32(0), windows.Overlapped{Offset: uint32(at), OffsetHigh: uint32(at >> 32)}
+		if err := windows.ReadFile(h, got, &m, &place); err != nil && err != windows.ERROR_HANDLE_EOF {
 			return fmt.Errorf("reading the USB drive: %w", err)
 		}
-		if m != n || !bytes.Equal(want[:n], got[:m]) {
+		if int(m) != n || !bytes.Equal(want[:n], got[:m]) {
 			return errors.New("The USB drive returned different data than was written. Don't use this drive")
 		}
 		step("check", int64(n))
