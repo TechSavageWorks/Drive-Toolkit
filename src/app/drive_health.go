@@ -36,6 +36,8 @@ type hpCheck struct {
 	SMART  []byte // a SATA drive's attributes
 	Limits []byte // and the limits its maker set for them
 	About  hpAbout
+
+	Past *hhDrive // what it said earlier, this included (rule 1007)
 }
 
 // hpAbout is what a drive says about itself besides its condition.

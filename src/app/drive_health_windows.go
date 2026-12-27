@@ -67,6 +67,11 @@ func hpReadDrive(number int, bus, device string) hpCheck {
 		return hpEmpty()
 	}
 	h, err := windows.CreateFile(path, windows.GENERIC_READ|windows.GENERIC_WRITE, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err == windows.ERROR_ACCESS_DENIED {
+		// Windows' own questions need no rights: NVMe drives and most SATA
+		// drives answer them for everybody (rule 1008).
+		h, err = windows.CreateFile(path, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	}
 	if err != nil {
 		return hpEmpty()
 	}

@@ -2,8 +2,8 @@
 
 package main
 
-// The speed views of the Drive health page (rules 1002 and 1003): the speed
-// test, the read test and earlier results.
+// The views of the Drive health page (rules 1002, 1003, 1006 and 1007), and
+// the speed test, the read test and earlier results among them.
 
 import (
 	"fmt"
@@ -18,10 +18,15 @@ import (
 // The views of the Drive health page.
 const (
 	sdViewHealth = iota
+	sdViewHistory
 	sdViewSpeed
 	sdViewThrough
+	sdViewFull
 	sdViewPast
 )
+
+// sdViewOf is the view of each test.
+var sdViewOf = [sdAtAll]int{sdViewSpeed, sdViewThrough, sdViewFull}
 
 type sdScreen struct {
 	view    int
@@ -34,15 +39,19 @@ type sdScreen struct {
 	mix     bool
 	noWrite bool
 	st      sdStatus
-	shown   [2]*sdResult // what the speed test and the read test show
-	old     bool         // shown came from the list of earlier results
+	shown   [sdAtAll]*sdResult // what each of the tests shows
+	old     bool               // shown came from the list of earlier results
 	past    []sdResult
 	loaded  bool
 	test    int // the picked number
 	way     int
 	watched bool
 	halting bool
-	err     [2]string
+	err     [sdAtAll]string
+	part    int64 // how much the full test tests
+	agreed  bool  // to it
+	full    *fdMap
+	hh      hhScreen
 	sel     string // in the list of earlier results
 	list    *ui.List
 	grid    *sdGrid
@@ -71,7 +80,7 @@ func (h *sdScreen) load(p *mvPrefs) {
 
 func (s *mvScreen) keepSpeedChoice() {
 	h := &s.speed
-	h.err[0] = ""
+	h.err[sdAtSpeed] = ""
 	_ = s.shell.Prefs.set("speedTest", map[string]any{"Set": h.set, "Size": h.size, "Runs": h.runs, "Mix": h.mix, "Own": h.own})
 	s.render()
 }
@@ -84,18 +93,14 @@ func (h *sdScreen) ask() sdAsk {
 	return a
 }
 
-func (h *sdScreen) result() *sdResult {
-	if h.view == sdViewThrough {
-		return h.shown[1]
-	}
-	return h.shown[0]
-}
-
 // pickView opens one of the views. Nothing asks a drive for anything here:
 // Windows knows the letters by itself (rule 461).
 func (s *mvScreen) pickView(view int) {
 	h := &s.speed
 	h.view, s.say = view, ""
+	if view == sdViewHistory {
+		s.loadHistory()
+	}
 	if !h.loaded {
 		h.loaded = true
 		go func() {
@@ -115,7 +120,7 @@ func (s *mvScreen) pickView(view int) {
 					}
 				}
 				if err != nil {
-					h.err = [2]string{err.Error(), err.Error()}
+					h.err = [sdAtAll]string{err.Error(), err.Error(), err.Error()}
 				}
 				s.render()
 			})
@@ -130,10 +135,8 @@ func (s *mvScreen) startSpeed(ask sdAsk) {
 		return
 	}
 	s.eng.StopScan() // it would use the drive too
-	at := 0
-	if ask.Through {
-		at = 1
-	}
+	at := ask.at()
+	h.agreed = false
 	h.err[at], h.old, h.halting = "", false, false
 	if err := s.eng.SpeedStart(ask); err != nil {
 		h.err[at] = err.Error()
@@ -174,8 +177,9 @@ func (s *mvScreen) speedNow(st sdStatus, past []sdResult) {
 	was := h.st
 	h.st = st
 	at, name := 0, "The speed test"
-	if st.Result != nil && st.Result.Ask.Through {
-		at, name = 1, "The read test"
+	if st.Result != nil {
+		at = st.Result.Ask.at()
+		name = [sdAtAll]string{name, "The read test", "The full test"}[at]
 	}
 	if !st.Running {
 		h.watched, h.halting, h.past, h.list = false, false, past, nil
@@ -217,6 +221,9 @@ func (s *mvScreen) speedNumbers() {
 	if h.graph != nil && st.Result != nil && st.Result.Way != nil {
 		h.graph.way = st.Result.Way
 	}
+	if h.full != nil && st.Result != nil && st.Result.Full != nil {
+		h.full.result = st.Result.Full
+	}
 }
 
 // headline says what is measured now.
@@ -244,6 +251,13 @@ func (h *sdScreen) live() string {
 	if w := st.Result; w != nil && w.Way != nil {
 		out = append(out, spSize(w.Way.Read)+" of "+spSize(w.Way.Of))
 	}
+	if st.Result != nil && st.Result.Full != nil {
+		if f := st.Result.Full; f.Read > 0 {
+			out = append(out, fdSay(f.Read)+" of "+fdSay(f.Of)+" read back", mvIf(f.bad() == 0, "no errors so far")+mvIf(f.bad() > 0, fdSay(f.bad())+" not as written"))
+		} else {
+			out = append(out, fdSay(f.Wrote)+" of "+fdSay(f.Of)+" written")
+		}
+	}
 	if st.Left > 0 {
 		left := fmt.Sprintf("%d seconds", int(st.Left.Seconds())+1)
 		if st.Left > 90*time.Second {
@@ -260,11 +274,11 @@ func (s *mvScreen) stopSpeed() {
 	s.render()
 }
 
-// healthViews is the Drive health page with its four views.
+// healthViews is the Drive health page with its views.
 func (s *mvScreen) healthViews() (page, foot []ui.Widget) {
 	h := &s.speed
-	h.now, h.grid, h.graph = nil, nil, nil
-	views := ui.NewSegSwitch([]string{"Condition", "Speed test", "Read test", "Earlier results"}, s.pickView)
+	h.now, h.grid, h.graph, h.full = nil, nil, nil, nil
+	views := ui.NewSegSwitch([]string{"Condition", "Health history", "Speed test", "Read test", "Full test", "Earlier results"}, s.pickView)
 	views.Active = h.view
 	page = []ui.Widget{ui.HBox(0, views, ui.Spacer())}
 	var kids []ui.Widget
@@ -277,6 +291,10 @@ func (s *mvScreen) healthViews() (page, foot []ui.Widget) {
 		} else {
 			kids, foot = s.throughPage()
 		}
+	case sdViewHistory:
+		kids, foot = s.historyPage()
+	case sdViewFull:
+		kids, foot = s.fullPage()
 	case sdViewPast:
 		kids, foot = s.pastPage()
 	default:
@@ -328,7 +346,10 @@ func (s *mvScreen) letterChoice() *ui.Box {
 		}
 		options = append(options, ui.Option{Value: l, Text: text})
 	}
-	return sdField("Drive", sdSelect(230, options, h.letter, func(l string) { h.letter, h.err, h.shown = l, [2]string{}, [2]*sdResult{}; s.render() }))
+	return sdField("Drive", sdSelect(230, options, h.letter, func(l string) {
+		h.letter, h.agreed, h.err, h.shown = l, false, [sdAtAll]string{}, [sdAtAll]*sdResult{}
+		s.render()
+	}))
 }
 
 func (s *mvScreen) speedChoices() ui.Widget {
@@ -363,7 +384,7 @@ func (s *mvScreen) speedChoices() ui.Widget {
 			sdField("Threads", sdSelect(100, sdNumbers(sdThreads, "thread", "threads"), fmt.Sprint(h.own.Threads), number(&h.own.Threads))), ui.Spacer()))
 	}
 	mix := ui.NewCheckbox("Also read and write together (70% / 30%)", h.mix, func(on bool) { h.mix = on; s.keepSpeedChoice() })
-	only := ui.NewCheckbox("Write nothing, read what is on the drive", h.noWrite, func(on bool) { h.noWrite, h.err[0] = on, ""; s.render() })
+	only := ui.NewCheckbox("Write nothing, read what is on the drive", h.noWrite, func(on bool) { h.noWrite, h.err[sdAtSpeed] = on, ""; s.render() })
 	if h.noWrite {
 		mix.Disabled = true
 	}
@@ -411,13 +432,9 @@ func (s *mvScreen) speedProgress() ui.Widget {
 	return card
 }
 
-// running says whether one of the two tests runs, and which.
-func (h *sdScreen) running() (speed, through bool) {
-	if !h.st.Running {
-		return false, false
-	}
-	t := h.st.Result != nil && h.st.Result.Ask.Through
-	return !t, t
+// running says whether this test runs.
+func (h *sdScreen) running(at int) bool {
+	return h.st.Running && (h.st.Result == nil && at == sdAtSpeed || h.st.Result != nil && h.st.Result.Ask.at() == at)
 }
 
 func (s *mvScreen) speedStop() *ui.Button {
@@ -440,25 +457,25 @@ func (s *mvScreen) speedStart(name string, ask sdAsk) *ui.Button {
 
 func (s *mvScreen) speedPage() (page, foot []ui.Widget) {
 	h := &s.speed
-	runs, _ := h.running()
-	r := h.shown[0]
+	runs := h.running(sdAtSpeed)
+	r := h.shown[sdAtSpeed]
 	if runs {
 		page, foot, r = append(page, s.speedProgress()), []ui.Widget{s.speedStop()}, h.st.Result
 	} else {
 		if h.old && r != nil {
 			line := mvText(fmt.Sprintf("Result from %s: %s: %s", uiWhen(r.At), r.Ask.Letter, r.Drive.Name), 13, ui.WeightSemibold, ui.ToneText)
 			line.Grow, line.Shrink = 1, true
-			page = append(page, mvCard(ui.HBox(12, line, ui.SecondaryButton("New test", "", func() { h.shown[0], h.old = nil, false; s.render() }))))
+			page = append(page, mvCard(ui.HBox(12, line, ui.SecondaryButton("New test", "", func() { h.shown[sdAtSpeed], h.old = nil, false; s.render() }))))
 		} else {
 			page = append(page, s.speedChoices())
 			foot = append(foot, s.speedStart(mvIf(r == nil, "Start the test")+mvIf(r != nil, "Test again"), h.ask()))
 		}
 	}
-	if h.err[0] != "" {
-		page = append(page, ui.Notice("safetyWarn", h.err[0], ui.ToneBad))
+	if h.err[sdAtSpeed] != "" {
+		page = append(page, ui.Notice("safetyWarn", h.err[sdAtSpeed], ui.ToneBad))
 	}
 	if r == nil {
-		if h.err[0] == "" {
+		if h.err[sdAtSpeed] == "" {
 			page = append(page, s.speedAbout())
 		}
 		return page, foot
@@ -494,9 +511,6 @@ func (s *mvScreen) speedAbout() ui.Widget {
 
 func (s *mvScreen) speedVerdict(r *sdResult) []ui.Widget {
 	level, title, text := r.verdict()
-	if r.Way != nil {
-		level, title, text = r.Way.verdict()
-	}
 	var page []ui.Widget
 	if title != "" {
 		icon, tone := "about", ui.ToneMuted
@@ -561,7 +575,7 @@ func (s *mvScreen) speedDetail(r *sdResult, runs bool) ui.Widget {
 }
 
 func (s *mvScreen) resultButtons(r *sdResult) []ui.Widget {
-	name := "Speed of " + r.Ask.Letter + " " + r.At.Local().Format("2006-01-02 1504") + ".txt"
+	name := mvIf(r.Full == nil, "Speed of ") + mvIf(r.Full != nil, "Full test of ") + r.Ask.Letter + " " + r.At.Local().Format("2006-01-02 1504") + ".txt"
 	return []ui.Widget{
 		ui.SecondaryButton("Copy the result", "copy", func() {
 			var b strings.Builder
@@ -579,8 +593,8 @@ func (s *mvScreen) resultButtons(r *sdResult) []ui.Widget {
 
 func (s *mvScreen) throughPage() (page, foot []ui.Widget) {
 	h := &s.speed
-	_, runs := h.running()
-	r := h.shown[1]
+	runs := h.running(sdAtThrough)
+	r := h.shown[sdAtThrough]
 	if runs {
 		page, foot, r = append(page, s.speedProgress()), []ui.Widget{s.speedStop()}, h.st.Result
 	} else {
@@ -588,7 +602,7 @@ func (s *mvScreen) throughPage() (page, foot []ui.Widget) {
 		if h.old && r != nil {
 			line := mvText(fmt.Sprintf("Result from %s: %s: %s", uiWhen(r.At), r.Ask.Letter, r.Drive.Name), 13, ui.WeightSemibold, ui.ToneText)
 			line.Grow, line.Shrink = 1, true
-			page = append(page, mvCard(ui.HBox(12, line, ui.SecondaryButton("New test", "", func() { h.shown[1], h.old = nil, false; s.render() }))))
+			page = append(page, mvCard(ui.HBox(12, line, ui.SecondaryButton("New test", "", func() { h.shown[sdAtThrough], h.old = nil, false; s.render() }))))
 		} else {
 			words := mvText("Reads everything stored on the drive once and shows where it stops answering, reads slowly or fails. Nothing is written. A fast SSD needs a few minutes, a large hard disk many hours. You can stop it at any time.", 13, ui.WeightNormal, ui.ToneMuted)
 			words.Grow, words.Shrink = 1, true
@@ -596,8 +610,8 @@ func (s *mvScreen) throughPage() (page, foot []ui.Widget) {
 			foot = append(foot, s.speedStart(mvIf(r == nil, "Start reading")+mvIf(r != nil, "Read again"), ask))
 		}
 	}
-	if h.err[1] != "" {
-		page = append(page, ui.Notice("safetyWarn", h.err[1], ui.ToneBad))
+	if h.err[sdAtThrough] != "" {
+		page = append(page, ui.Notice("safetyWarn", h.err[sdAtThrough], ui.ToneBad))
 	}
 	if r == nil || r.Way == nil {
 		s.speedNumbers()
@@ -630,7 +644,7 @@ func (s *mvScreen) pastPage() (page, foot []ui.Widget) {
 	h := &s.speed
 	if len(h.past) == 0 {
 		return []ui.Widget{mvCard(mvText("No results yet", 14, ui.WeightBold, ui.ToneText),
-			mvText("Every speed test and read test is kept here, so that you can compare drives, and one drive over time.", 13, ui.WeightNormal, ui.ToneMuted))}, nil
+			mvText("Every test is kept here, so that you can compare drives, and one drive over time.", 13, ui.WeightNormal, ui.ToneMuted))}, nil
 	}
 	row := func(k string) *sdResult {
 		for i := range h.past {
@@ -645,6 +659,9 @@ func (s *mvScreen) pastPage() (page, foot []ui.Widget) {
 			of := func(k string) float64 {
 				if r := row(k); r.Way != nil && key == "read" {
 					return r.Way.speed()
+				} else if r.Full != nil {
+					write, read := r.Full.speeds()
+					return map[string]float64{"read": read, "write": write}[key]
 				}
 				return row(k).speed(random, way, false)
 			}
@@ -700,8 +717,8 @@ func (s *mvScreen) pastPage() (page, foot []ui.Widget) {
 
 func (r *sdResult) what() string {
 	switch {
-	case r.Way != nil:
-		_, title, _ := r.Way.verdict()
+	case r.Way != nil || r.Full != nil:
+		_, title, _ := r.verdict()
 		return title
 	case len(r.Ask.Tests) == 1:
 		return r.Ask.Tests[0].code()
@@ -723,13 +740,8 @@ func (s *mvScreen) showPast(r sdResult) {
 		return
 	}
 	h.old, h.test, h.way = true, 0, sdRead
-	h.view = sdViewSpeed
-	if r.Way != nil {
-		h.view = sdViewThrough
-		h.shown[1] = &r
-	} else {
-		h.shown[0] = &r
-	}
+	at := r.Ask.at()
+	h.view, h.shown[at] = sdViewOf[at], &r
 	s.render()
 }
 

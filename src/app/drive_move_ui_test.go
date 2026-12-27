@@ -20,6 +20,8 @@ type mvFakeEngine struct {
 	speed  sdStatus
 	tried  []sdAsk
 	tested []sdResult
+	health []hhDrive
+	guard  hhWatch
 	mu     sync.Mutex
 	facts  mvFacts
 	st     mvStatus
@@ -234,6 +236,41 @@ func (e *mvFakeEngine) SpeedStatus() (st sdStatus) {
 func (e *mvFakeEngine) SpeedPast() (all []sdResult) {
 	e.with(func() { all = append(all, e.tested...) })
 	return all
+}
+func (e *mvFakeEngine) HealthPast() (all []hhDrive) {
+	e.with(func() { all = append(all, e.health...) })
+	return all
+}
+func (e *mvFakeEngine) HealthForget(key string) error {
+	e.with(func() {
+		var left []hhDrive
+		for _, d := range e.health {
+			if d.Key != key {
+				left = append(left, d)
+			}
+		}
+		e.health = left
+	})
+	return nil
+}
+func (e *mvFakeEngine) HealthWatch() (w hhWatch) {
+	e.with(func() { w = e.guard })
+	return w
+}
+func (e *mvFakeEngine) SetHealthWatch(hours int) error {
+	if e.refuse != nil {
+		return e.refuse
+	}
+	e.with(func() {
+		if e.guard.Hours = hours; hours > 0 {
+			e.guard.At, e.guard.Drives, e.guard.Answered = time.Now(), 2, 2
+		}
+	})
+	return nil
+}
+func (e *mvFakeEngine) HealthSeen() error {
+	e.with(func() { e.guard.Alert = "" })
+	return nil
 }
 func (e *mvFakeEngine) SpeedForget(id string) error {
 	e.with(func() {

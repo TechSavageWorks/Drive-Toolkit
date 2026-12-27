@@ -348,6 +348,9 @@ func (m *mvWindows) look(again, health bool, show func(mvFacts)) (mvFacts, error
 			f.Disks[i].Check = &none
 		}
 	}
+	if health {
+		m.keepHealth(f.Disks)
+	}
 	return mvCheckDisks(f), nil
 }
 
