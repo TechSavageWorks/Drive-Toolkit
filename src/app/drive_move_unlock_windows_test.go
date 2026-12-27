@@ -332,23 +332,9 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 	sys := ulWindowsSystem{}
 	old := shown(0)
 	if how == "plain" {
-		for pid, e := range ulProcesses() {
-			if strings.EqualFold(e.image, "explorer.exe") && ulSessionOf(pid) == ulSessionOf(old) {
-				_ = exec.Command("taskkill.exe", "/f", "/pid", fmt.Sprint(pid)).Run()
-			}
-		}
-		// Windows may start its own again; that one goes too.
-		for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
-			if pid := ulDesktop(); pid != 0 && pid != old {
-				_ = exec.Command("taskkill.exe", "/f", "/pid", fmt.Sprint(pid)).Run()
-				break
-			}
-		}
-		if out, err := exec.Command("runas.exe", "/trustlevel:0x20000", filepath.Join(os.Getenv("SystemRoot"), "explorer.exe")).CombinedOutput(); err != nil {
-			t.Fatalf("%v %s", err, out)
-		}
+		ulPlainDesktop(t, old)
 		old = shown(old)
-		time.Sleep(5 * time.Second)
+		time.Sleep(3 * time.Second)
 		old = shown(0)
 	}
 	mine, before := rights(uint32(os.Getpid())), rights(old)
@@ -378,6 +364,76 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 		if old = shown(0); !sys.Alive(ulProc{PID: old}) {
 			t.Fatal("it went away again")
 		}
+	}
+}
+
+// ulPlainDesktop gives the desktop the rights of a person who is no
+// administrator, and at the end those of this test again.
+func ulPlainDesktop(t *testing.T, old uint32) {
+	t.Helper()
+	// Windows must not start its own meanwhile.
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon`, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+	was, _, err := k.GetIntegerValue("AutoRestartShell")
+	if err != nil {
+		was = 1
+	}
+	swap := func(token windows.Token) error {
+		if err := k.SetDWordValue("AutoRestartShell", 0); err != nil {
+			return err
+		}
+		defer k.SetDWordValue("AutoRestartShell", uint32(was))
+		for pid, e := range ulProcesses() {
+			if strings.EqualFold(e.image, "explorer.exe") && ulSessionOf(pid) == ulSessionOf(uint32(os.Getpid())) {
+				_ = exec.Command("taskkill.exe", "/f", "/pid", fmt.Sprint(pid)).Run()
+			}
+		}
+		time.Sleep(2 * time.Second)
+		windir := os.Getenv("SystemRoot")
+		if err := ulRunAs(token, windir+`\explorer.exe`, windir); err != nil {
+			return err
+		}
+		if !ulDesktopIn(30*time.Second, map[uint32]bool{old: true}) {
+			return ulNoDesktop{}
+		}
+		return nil
+	}
+	var mine windows.Token
+	const all = 0xF01FF // TOKEN_ALL_ACCESS
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), all, &mine); err != nil {
+		t.Fatal(err)
+	}
+	advapi := windows.NewLazySystemDLL("advapi32.dll")
+	var level uintptr
+	var plain windows.Token
+	// SAFER_SCOPEID_USER, SAFER_LEVELID_NORMALUSER, SAFER_LEVEL_OPEN
+	if ok, _, err := advapi.NewProc("SaferCreateLevel").Call(2, 0x20000, 1, uintptr(unsafe.Pointer(&level)), 0); ok == 0 {
+		t.Fatal(err)
+	}
+	if ok, _, err := advapi.NewProc("SaferComputeTokenFromLevel").Call(level, uintptr(mine), uintptr(unsafe.Pointer(&plain)), 0, 0); ok == 0 {
+		t.Fatal(err)
+	}
+	advapi.NewProc("SaferCloseLevel").Call(level)
+	medium, err := windows.CreateWellKnownSid(windows.WinMediumLabelSid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	label := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: medium, Attributes: windows.SE_GROUP_INTEGRITY}}
+	if err := windows.SetTokenInformation(plain, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := swap(mine); err != nil {
+			t.Error("the desktop of before:", err)
+		}
+		plain.Close()
+		mine.Close()
+	})
+	if err := swap(plain); err != nil {
+		t.Fatal(err)
 	}
 }
 

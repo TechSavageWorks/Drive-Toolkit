@@ -87,6 +87,14 @@ jobs:
           npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
           python .\scripts\build_drive_toolkit.py --tests
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - name: Restart Explorer, with a desktop that has fewer rights
+        shell: powershell
+        run: |
+          foreach($how in 'as it is','plain'){
+            $env:DRIVE_TOOLKIT_DESKTOP=$how
+            & .\build\drive-toolkit.test.exe '-test.run=TestMoveUnlockDesktopForReal' '-test.v' '-test.timeout=5m'
+            if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          }
       - name: Window and plan checks
         run: |
           go test -C build/tree -tags drivetoolkit ./src/app -run TestMove
@@ -113,14 +121,6 @@ jobs:
           $env:DRIVE_TOOLKIT_SPACE='1'
           & .\build\drive-toolkit.test.exe '-test.run=TestMoveSpace.*ForReal|TestMoveActivityForReal|TestMoveSpeedForReal|TestMoveUnlockForReal' '-test.v' '-test.timeout=25m'
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
-      - name: Restart Explorer, with a desktop that has fewer rights
-        shell: powershell
-        run: |
-          foreach($how in 'as it is','plain'){
-            $env:DRIVE_TOOLKIT_DESKTOP=$how
-            & .\build\drive-toolkit.test.exe '-test.run=TestMoveUnlockDesktopForReal' '-test.v' '-test.timeout=5m'
-            if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
-          }
       - name: Move a partition to a larger virtual disk
         if: needs.needed.outputs.disks != 'false'
         shell: powershell
