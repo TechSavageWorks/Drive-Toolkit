@@ -104,7 +104,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **A whole drive in one file:** Windows, programs, settings and files. Only what is in use is saved, the drive is only read, and you can keep working. The finished file is read back and compared.
 - **Get single files out:** a backup is a normal VHDX file. Double-click it, or open it under **Disk images**, and copy what you need.
 - **Restore** it to any drive that is large enough, except the one Windows runs from. The backup is checked before anything is erased, and everything written is read back. A restore that was interrupted goes on where it stopped.
-- **A restored Windows** starts from an NVMe or a SATA drive. While the drive it came from is still connected, the restored one stays offline, because Windows cannot use both.
+- **A restored Windows** is prepared to start from an NVMe or a SATA drive. While the drive it came from is still connected, the restored one stays offline, because Windows cannot use both.
 - **Disk images:** open an ISO, VHD or VHDX file as a drive, for reading only unless you tick **Allow changes**. Make an empty VHDX or VHD file that works like a drive of its own.
 - **Not protected by BitLocker:** a backup can be read by anyone who has the file, also when the drive uses BitLocker.
 
