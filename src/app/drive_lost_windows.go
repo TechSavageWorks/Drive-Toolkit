@@ -25,10 +25,15 @@ type lpJob struct {
 	st     lpStatus
 	disk   mvDisk
 	vol    *lpVolume
+	drive  *lpDrive // what vol reads from
 	began  time.Time
 	cancel context.CancelFunc
 	done   chan struct{}
 }
+
+// lpDrive is the drive below an open partition. Each piece of work opens the
+// drive anew, so copying has to put its own in here.
+type lpDrive struct{ io.ReaderAt }
 
 func (j *lpJob) set(do func(*lpStatus)) {
 	j.mu.Lock()
@@ -172,13 +177,14 @@ func (m *mvWindows) LostOpen(find int) error {
 		j.vol, j.st.Index, j.st.Open = nil, nil, -1
 		return nil
 	}, func(ctx context.Context, disk lpDisk, log mvLog) error {
-		v, err := lpOpen(ctx, disk, f, func(files int64) { m.lost.set(func(st *lpStatus) { st.Files = files }) })
+		drive := &lpDrive{disk.r}
+		v, err := lpOpen(ctx, lpDisk{drive, disk.size}, f, func(files int64) { m.lost.set(func(st *lpStatus) { st.Files = files }) })
 		if err != nil {
 			return err
 		}
 		log("%s at %d: %d entries.", f.Kind, f.Offset, len(v.x.nodes))
 		m.lost.mu.Lock()
-		m.lost.vol, m.lost.st.Index, m.lost.st.Open = v, v.x, find
+		m.lost.vol, m.lost.drive, m.lost.st.Index, m.lost.st.Open = v, drive, v.x, find
 		m.lost.mu.Unlock()
 		return nil
 	})
@@ -214,6 +220,7 @@ func lpElsewhere(folder string, disk int) (free int64, fs string, err error) {
 
 func (m *mvWindows) LostCopy(ids []int32, folder string) error {
 	var v *lpVolume
+	var drive *lpDrive
 	number := 0
 	return m.lostRun(lpDoCopy, "Copy files of a lost partition", func(j *lpJob) error {
 		if v = j.vol; v == nil || len(ids) == 0 {
@@ -222,10 +229,11 @@ func (m *mvWindows) LostCopy(ids []int32, folder string) error {
 		if !filepath.IsAbs(folder) {
 			return errors.New("Choose a folder")
 		}
-		number = j.disk.Number
+		drive, number = j.drive, j.disk.Number
 		_, _, err := lpElsewhere(folder, number)
 		return err
-	}, func(ctx context.Context, _ lpDisk, log mvLog) error {
+	}, func(ctx context.Context, disk lpDisk, log mvLog) error {
+		drive.ReaderAt = disk.r
 		items, bytes := lpPlan(v.x, ids)
 		free, fs, err := lpElsewhere(folder, number)
 		if err != nil {
@@ -306,7 +314,7 @@ func (f lpFolder) Write(ctx context.Context, path string, bytes int64, when uint
 	if err != nil {
 		return drop(lpDest{err})
 	}
-	defer windows.CloseHandle(back)
+	defer func() { windows.CloseHandle(back) }()
 	in, total := newFlReader(back), int64(0)
 	for {
 		if err := ctx.Err(); err != nil {
