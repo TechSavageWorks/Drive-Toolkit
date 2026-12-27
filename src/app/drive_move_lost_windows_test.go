@@ -96,9 +96,16 @@ func TestMoveWipeForReal(t *testing.T) {
 	d = l.do(ptChange{Do: ptCreate, Disk: d, Part: ptFree(d)[0], Bytes: ptFree(d)[0].Bytes, Letter: letter, FS: ptNTFS})
 	mark := bytes.Repeat([]byte("a private letter "), 1<<20/17+1)[:1<<20]
 	for i := 0; i < 200; i++ {
-		if err := os.WriteFile(fmt.Sprintf(`%s:\letter%d.txt`, letter, i), mark, 0600); err != nil {
+		f, err := os.Create(fmt.Sprintf(`%s:\letter%d.txt`, letter, i))
+		if err != nil {
 			t.Fatal(err)
 		}
+		_, err = f.Write(mark)
+		// Windows would write them to the drive some seconds later.
+		if serr := f.Sync(); err != nil || serr != nil {
+			t.Fatal(err, serr)
+		}
+		f.Close()
 	}
 	holds := func() (marks, other int) {
 		v, err := shOpenDisk(l.disk)
@@ -264,9 +271,7 @@ func TestMoveLostForReal(t *testing.T) {
 	// Nothing goes to the drive with the lost files.
 	d = l.read()
 	letter := letters[len(letters)-1]
-	free := ptFree(d)[0]
-	free.Offset, free.Bytes = free.Offset+2500*growMiB, 200*growMiB
-	d = l.do(ptChange{Do: ptCreate, Disk: d, Part: free, Bytes: 200 * growMiB, Letter: letter, FS: ptNTFS})
+	l.do(ptChange{Do: ptCreate, Disk: d, Part: ptFree(d)[0], Bytes: 200 * growMiB, Letter: letter, FS: ptNTFS})
 	if err := l.m.LostCopy([]int32{0}, letter+`:\`); err == nil || !strings.Contains(err.Error(), "same drive") {
 		t.Fatalf("copied to the same drive: %v", err)
 	}
