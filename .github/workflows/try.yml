@@ -1,0 +1,37 @@
+name: Try the rescue drive
+# Only while the rescue drive is being tried; it leaves before the merge.
+on:
+  push:
+    branches: [claude/project-thread-04ykok]
+permissions:
+  contents: read
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.20.14'
+          cache-dependency-path: shared/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
+          python .\scripts\build_drive_toolkit.py --tests
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - shell: powershell
+        run: .\scripts\Test-DriveToolkitVM.ps1 -Rescue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rescue
+          path: build/vm
+          retention-days: 7
