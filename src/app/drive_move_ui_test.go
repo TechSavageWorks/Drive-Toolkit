@@ -29,6 +29,8 @@ type mvFakeEngine struct {
 	change  *ptChange
 	part    ptStatus
 	stopped bool
+	lost    lpStatus
+	wanted  []int32
 	limits  ptLimits
 	limErr  error
 	moved   *mvMoved
@@ -249,6 +251,23 @@ func (e *mvFakeEngine) PartStatus() ptStatus {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.part
+}
+
+func (e *mvFakeEngine) LostLook(mvDisk, bool) error {
+	e.with(func() { e.lost = lpStatus{Running: true, Open: -1} })
+	return nil
+}
+func (e *mvFakeEngine) LostOpen(int) error {
+	e.with(func() { e.lost.Running, e.lost.Do = true, lpDoOpen })
+	return nil
+}
+func (e *mvFakeEngine) LostCopy(ids []int32, folder string) error {
+	e.with(func() { e.lost.Running, e.lost.Do, e.wanted = true, lpDoCopy, ids })
+	return nil
+}
+func (e *mvFakeEngine) LostStatus() (st lpStatus) { e.with(func() { st = e.lost }); return st }
+func (e *mvFakeEngine) LostStop() {
+	e.with(func() { e.lost.Running, e.lost.Canceled = false, true })
 }
 
 func (e *mvFakeEngine) PartStop() { e.with(func() { e.stopped = true }) }

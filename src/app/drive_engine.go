@@ -44,6 +44,15 @@ type mvEngine interface {
 	PartStop() // only erasing for good can be stopped
 	Limits(ptChange) (ptLimits, error)
 
+	// The search for lost partitions (rules 1018 and 1019) only reads the
+	// drive: LostLook finds them, LostOpen lists the files of one, and
+	// LostCopy copies some of them into a new folder on another drive.
+	LostLook(d mvDisk, thorough bool) error
+	LostOpen(find int) error
+	LostCopy(ids []int32, folder string) error
+	LostStatus() lpStatus
+	LostStop()
+
 	// The organizing tools: look, then carry a plan out or undo one.
 	FilesLook(flAsk) error
 	FilesRun(flPlan) error

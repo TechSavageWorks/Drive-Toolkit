@@ -201,6 +201,9 @@ func (s *mvScreen) mayClose(refusal string) bool {
 	case s.eng.PartStatus().Running && s.part.c.How == wpAll:
 		title, yes = "Stop erasing and close?", "Stop and close"
 		text = "A drive is still being overwritten. Files can still be recovered from the rest of it until you erase it again."
+	case s.eng.LostStatus().Running:
+		title, yes = "Stop and close?", "Stop and close"
+		text = "Drive Toolkit is still looking for lost partitions or copying their files. What is already copied stays. The drive itself is only read."
 	case s.eng.CleanStatus().Cleaning:
 		title, yes = "Stop the clean-up and close?", "Stop and close"
 		text = "Windows is still removing files. What is already removed stays removed."
@@ -231,7 +234,7 @@ func (s *mvScreen) mayClose(refusal string) bool {
 
 // mvInstallBlock says why an update cannot be installed now.
 func mvInstallBlock(eng mvEngine, refusal string) error {
-	if refusal != "" || eng.Status().Running || eng.ShiftStatus().Running || eng.PartStatus().Running || eng.CleanStatus().Cleaning || eng.FilesStatus().changing() || eng.UnlockStatus().Acting || eng.SpeedStatus().Running {
+	if refusal != "" || eng.Status().Running || eng.ShiftStatus().Running || eng.PartStatus().Running || eng.LostStatus().Running || eng.CleanStatus().Cleaning || eng.FilesStatus().changing() || eng.UnlockStatus().Acting || eng.SpeedStatus().Running {
 		return errors.New(screens.UpdBusy)
 	}
 	return nil

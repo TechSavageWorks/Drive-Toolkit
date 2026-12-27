@@ -32,6 +32,14 @@ try {
     $env:DRIVE_TOOLKIT_PART = 'all'
     Invoke-Test 'TestMovePartitionToolsForReal'
 
+    # FAT32 above what Windows formats, a drive erased for good, and lost
+    # partitions with their files.
+    foreach ($tool in @('fat32', 102400, 'TestMoveFAT32ForReal'), @('wipe', 300, 'TestMoveWipeForReal'), @('lost', 3072, 'TestMoveLostForReal')) {
+        $env:DRIVE_TOOLKIT_PART = $tool[0]
+        $env:DRIVE_TOOLKIT_TARGET = [string](New-TestDisk ($tool[0] + '.vhdx') $tool[1])
+        Invoke-Test $tool[2]
+    }
+
     # Files moved to drives of both kinds, sorted, renamed, and all of it undone.
     $other = @()
     foreach ($kind in 'NTFS', 'exFAT') {

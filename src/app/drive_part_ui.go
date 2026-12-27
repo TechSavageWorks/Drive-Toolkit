@@ -75,6 +75,9 @@ func (s *mvScreen) partsPage() (page, foot []ui.Widget) {
 	if s.shift.guid != "" {
 		return s.shiftPage()
 	}
+	if s.lost.on {
+		return s.lostPage()
+	}
 	if d, p, ok := s.chosenPart(); ok && h.do != ptPick {
 		return s.partForm(d, p)
 	}
@@ -162,8 +165,13 @@ func (s *mvScreen) partTools() []ui.Widget {
 	about := ui.HBox(10, ui.Text(title, 13, ui.WeightSemibold, ui.ToneText), mvText(strings.Join(line, "  ·  "), 12.5, ui.WeightNormal, ui.ToneMuted))
 	col := ui.VBox(8, about)
 	col.Grow, col.Shrink = 1, true
+	find := ui.SecondaryButton("Find lost partitions…", "", func() { s.openLost(d) })
+	if find.Disabled = s.reading; d.Offline {
+		find.Disabled, find.Tooltip = true, "This drive is offline"
+	}
+	s.hold(find)
 	if tools == nil {
-		col.Children = append(col.Children, mvText(ptBlock(*s.facts, d, p, ptDelete)+".", 12.5, ui.WeightNormal, ui.ToneMuted))
+		col.Children = append(col.Children, mvText(ptBlock(*s.facts, d, p, ptDelete)+".", 12.5, ui.WeightNormal, ui.ToneMuted), ui.HBox(6, find))
 		return []ui.Widget{col}
 	}
 	row := ui.HBox(6)
@@ -189,6 +197,7 @@ func (s *mvScreen) partTools() []ui.Widget {
 		s.hold(b)
 		row.Children = append(row.Children, b)
 	}
+	row.Children = append(row.Children, find)
 	col.Children = append(col.Children, row)
 	return []ui.Widget{col}
 }
