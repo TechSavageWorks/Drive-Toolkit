@@ -332,8 +332,7 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 	sys := ulWindowsSystem{}
 	old := shown(0)
 	if how == "plain" {
-		ulPlainDesktop(t, old)
-		old = shown(old)
+		ulPlainDesktop(t)
 		time.Sleep(3 * time.Second)
 		old = shown(0)
 	}
@@ -369,34 +368,44 @@ func TestMoveUnlockDesktopForReal(t *testing.T) {
 
 // ulPlainDesktop gives the desktop the rights of a person who is no
 // administrator, and at the end those of this test again.
-func ulPlainDesktop(t *testing.T, old uint32) {
+func ulPlainDesktop(t *testing.T) {
 	t.Helper()
-	// Windows must not start its own meanwhile.
-	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon`, registry.QUERY_VALUE|registry.SET_VALUE)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer k.Close()
-	was, _, err := k.GetIntegerValue("AutoRestartShell")
-	if err != nil {
-		was = 1
-	}
-	swap := func(token windows.Token) error {
-		if err := k.SetDWordValue("AutoRestartShell", 0); err != nil {
-			return err
-		}
-		defer k.SetDWordValue("AutoRestartShell", uint32(was))
-		for pid, e := range ulProcesses() {
-			if strings.EqualFold(e.image, "explorer.exe") && ulSessionOf(pid) == ulSessionOf(uint32(os.Getpid())) {
-				_ = exec.Command("taskkill.exe", "/f", "/pid", fmt.Sprint(pid)).Run()
+	// away closes Explorer in a way after which Windows does not start its
+	// own: the Restart Manager's, or the one of its hidden menu.
+	away := func() error {
+		tray := windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowW")
+		class, _ := windows.UTF16PtrFromString("Shell_TrayWnd")
+		for _, how := range []string{"Restart Manager", "menu"} {
+			p, ok := (ulWindowsSystem{}).Who(ulDesktop())
+			if !ok {
+				return nil
+			}
+			if how == "menu" {
+				w, _, _ := tray.Call(uintptr(unsafe.Pointer(class)), 0)
+				ulPost.Call(w, 0x5B4, 0, 0)
+			} else if session, err := ulSession(p); err == nil {
+				r, _, _ := ulShutdown.Call(uintptr(session), 0, 0)
+				ulFinish.Call(uintptr(session))
+				t.Log("closed by the Restart Manager:", r)
+			}
+			time.Sleep(4 * time.Second)
+			now := ulDesktop()
+			t.Logf("%s: the desktop was %d and is %d", how, p.Procs[0].PID, now)
+			if now == 0 {
+				return nil
 			}
 		}
-		time.Sleep(2 * time.Second)
+		return fmt.Errorf("Windows starts its own desktop again")
+	}
+	swap := func(token windows.Token) error {
+		if err := away(); err != nil {
+			return err
+		}
 		windir := os.Getenv("SystemRoot")
 		if err := ulRunAs(token, windir+`\explorer.exe`, windir); err != nil {
 			return err
 		}
-		if !ulDesktopIn(30*time.Second, map[uint32]bool{old: true}) {
+		if !ulDesktopIn(30*time.Second, nil) {
 			return ulNoDesktop{}
 		}
 		return nil
