@@ -6,7 +6,7 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 - Moved here on 2026-12-26 from [Server Inventory and Migration Manager's repository](https://github.com/TechSavageWorks/Server-Inventory-Configuration-Manager), with the history of its own files. Pull request numbers in older commits point there.
 - Version: `release/VERSION`. Shared code: the commit `shared` is fixed at.
-- Installed copies up to 0.8.15 look for updates at the old place. The bridge, 0.8.16 there, sends them here. See "The old place" in `AGENTS.md`.
+- Copies up to 0.8.15 look for updates at the old place and need one download by hand. See "The old place" in `AGENTS.md`.
 
 ## Independent of the other program
 
@@ -29,7 +29,7 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 | --- | --- |
 | Tests of what 0.8.17 brought, on real Windows: `TestMoveUnlockForReal`, `TestMoveSpeedForReal`, `TestMoveActivityForReal`, and the comparison with DiskSpd | the run after the release |
 | Screenshots of Unlock, the speed test and the Activity columns for the README | after 0.8.17 |
-| Take Drive Toolkit out of the old repository, once the bridge is published | its `drive_*` files except `drive_expand*`, `drive_entry_windows.go` and `drive_extender*`, its workflows, scripts and documents |
+| Take Drive Toolkit out of the old repository | a pull request there from `claude/project-thread-jqdojg`; it merges after the other program's 3.6.75 |
 | Ideas offered, not approved | a smaller target drive, an image backup with a rescue USB drive, startup repair, secure erase, BIOS to UEFI |
 
 ## Layout exceptions

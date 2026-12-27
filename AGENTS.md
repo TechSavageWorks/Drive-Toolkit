@@ -48,7 +48,7 @@ A signed build that is not published: change `release/VERSION` on a `claude/…`
 
 A published release, tag or file is never replaced. Only what changed is tested before a release (rule 463). Update README and screenshots when what they show changes.
 
-**The old place.** Versions up to 0.8.16 were released in the other repository under tags `drive-toolkit-v…`. Its 0.8.16 is the bridge: older copies update to it, and it looks here. Nothing newer may ever be released there, and this repository's versions stay above it.
+**The old place.** Versions up to 0.8.15 were released in the other repository under tags `drive-toolkit-v…` and look for updates there. The owner decided against a last version there that would send them here (2026-12-26), so such a copy needs one download by hand. Never release anything there again.
 
 ## Working
 
