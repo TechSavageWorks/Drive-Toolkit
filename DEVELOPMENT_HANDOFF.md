@@ -13,7 +13,7 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 **0.9.0**, 2026-12-27, tag `v0.9.0` on commit `5ba033b`. SHA-256 of `Drive-Toolkit.exe`: `4a62036c171d6f3ca9a77576f1fad4212c38f3aa112c6c10ee8d0391006048c4`.
 
 - Passed before it was published: the Windows checks with virtual disks (run 52092737066), a whole Windows move in a VM on the same code (run 52087065481), signing, and the update between two signed versions (run 52101714765).
-- The update of an older copy from the published release, and the full test of the published version, run in 52101714765 too; look there for their results.
+- Passed afterwards, on the published version (run 52101714765): the update of an older copy, every button, the tools on virtual disks, drives that must be left alone, and a whole Windows backed up and restored. The step "Every page and plan" there ran into Go's limit of 10 minutes; all of it had passed on the same code before the release, and the step has 20 minutes now.
 - Never tried on real hardware: an NVMe drive's own erase, a stick that claims more room than it has, and the background check on NVMe and SATA drives without administrator rights.
 
 ## Independent of the other program
