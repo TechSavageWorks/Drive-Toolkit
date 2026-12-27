@@ -128,6 +128,12 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Drive health</b></summary><br><img src="docs/images/health.png" width="900" alt="Each drive with its condition, life used, temperature and errors"></details>
 
+<details><summary><b>Full test of a drive</b></summary><br><img src="docs/images/full-test.png" width="900" alt="A drive that says it holds 119 GB but keeps only about 29 GB, with a map of the good and the overwritten parts"></details>
+
+<details><summary><b>Health history</b></summary><br><img src="docs/images/health-history.png" width="900" alt="A drive that is failing, with a graph of the bad places it replaced and a list of what got worse"></details>
+
+<details><summary><b>Background check</b></summary><br><img src="docs/images/background-check.png" width="900" alt="A temperature graph, and below it the choice to check the drives in the background, which is off"></details>
+
 <details><summary><b>What uses the space</b></summary><br><img src="docs/images/space.png" width="900" alt="A map of the largest folders on C:, each with its name and size"></details>
 
 <details><summary><b>A map with as many files as fit</b></summary><br><img src="docs/images/space-every-file.png" width="900" alt="The same map with the folders and files inside each main folder, one color for each"></details>
