@@ -589,10 +589,11 @@ func lpCopy(ctx context.Context, v *lpVolume, items []lpItem, to lpPlace, step f
 func (r lpResult) say() (string, bool) {
 	left := int64(len(r.Skips) + r.More)
 	text := fmt.Sprintf("%s copied to %s and read back.", spCount(r.Files, "file"), r.Folder)
-	if left == 0 {
-		return text, false
+	if left > 0 {
+		text += fmt.Sprintf(" %s could not be copied.", spCount(left, "file or folder"))
 	}
-	return text + fmt.Sprintf(" %s could not be copied.", spCount(left, "file or folder")), true
+	// The copy matches what lies there, which can be something newer.
+	return text + " Open a few of them: what was written over since the partition was lost can be damaged.", left > 0
 }
 
 // What the search for lost partitions does.

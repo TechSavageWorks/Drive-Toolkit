@@ -42,6 +42,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 <tr>
 <td width="33%" valign="top"><h3>📈 Live activity</h3>Shows which drive is busy now, which programs and files cause it, and why.</td>
 <td width="33%" valign="top"><h3>🔓 Unlock</h3>Shows which programs keep a file or folder in use, and closes them so that you can delete, rename or move it.</td>
+<td width="33%" valign="top"><h3>🛟 Lost partitions</h3>Finds deleted partitions and copies their files to another drive.</td>
 </tr>
 </table>
 
@@ -56,7 +57,10 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 
 - **One page for every drive,** USB drives too. Click a partition or free room to see what can be done with it, and why something is not possible.
 - **Create, delete, format, shrink, rename, change the drive letter and check for errors.** Each change shows the drive as it is and as it will be first.
-- **Set up or erase a whole drive,** such as a new one or one from a Mac or another computer.
+- **Set up or erase a whole drive,** such as a new one or one from a Mac or another computer. Choose GPT, or MBR for older devices.
+- **FAT32 up to 2 TB,** for cameras, consoles and firmware updates. Windows itself stops at 32 GB. A single file on FAT32 can have at most 4 GB.
+- **Erase a drive for good** before you sell it or give it away. **For good** overwrites everything once and reads it back. **Drive's own** lets an NVMe drive erase itself, also the spare memory that overwriting cannot reach, if the drive and Windows support it. The drive's own erase has not been tried on a real drive yet.
+- **Find lost partitions** that were deleted or that a new partition table no longer lists: NTFS, exFAT, FAT32 and FAT16. Look at their files and copy them to another drive; each copy is compared. The drive with the lost files is only read, and the partition is not put back. BitLocker partitions are named but cannot be opened.
 - **Protected:** what Windows and the computer need to start cannot be deleted, formatted or moved.
 - **Extend** into free space, with Windows Recovery moved out of the way when it stands behind C:. Type how much to add, or press a button from +10 GB to +1 TB.
 - **Move a partition** without copying it elsewhere first. Windows cannot use that partition until the move is finished.
@@ -182,6 +186,9 @@ These are drawn by the app's own window on Windows, with example drives.
 - **Change a partition:** open **Partitions**, click it in the drawing and choose what to do at the bottom, such as **Extend…**, **Shrink…** or **Format…**.
 - **Make a new partition:** click free room and press **New partition…**. On a new drive press **Set up this drive…** first.
 - **Move a partition:** click it and press **Move…**. **Pause** stops it safely. The partition can be used again once the move is finished.
+- **Format a stick or card as FAT32:** on **Partitions**, click its partition, press **Format…** and choose **FAT32**. If the device does not accept it, press **Erase the whole drive…** first and choose **MBR** as the table.
+- **Erase a drive before you give it away:** on **Partitions**, click the drive, press **Erase the whole drive…** and choose **For good**. A large hard disk takes many hours. When you stop it, the drive is not erased yet.
+- **Get files back from a deleted partition:** write nothing more to that drive. On **Partitions**, click it and press **Find lost partitions…**, start with **Quick**, press **Show files**, tick what you want and press **Copy to…**. If nothing is found, try **Thorough**.
 - **Start as administrator:** press **Restart as administrator** where it is offered, or in **Settings**. Tick **Always start as administrator** there to start that way every time; Windows still asks for your permission.
 - **See what fills a drive:** open **Space** and pick the drive. Click anything to see what it is; double-click a folder to open it. Right-click for more, such as **Show in Explorer**.
 - **Look through one folder:** on **Space**, press **Scan a folder…**. Network folders work too. The folder gets a card beside the drives.
