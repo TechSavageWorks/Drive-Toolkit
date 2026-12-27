@@ -34,6 +34,7 @@ const (
 	ulStays  // was asked and is still open
 	ulClosed
 	ulFailed
+	ulStarting // starts again and is not back yet
 )
 
 // ulProc is one running process. The number alone may belong to another one
@@ -52,6 +53,7 @@ type ulProgram struct {
 	State      int
 	Note       string
 	Again      bool // it was stopped here and can be started again
+	Trouble    bool // it should run and does not: Note says so, also on the page itself
 }
 
 func (p *ulProgram) key() string {
@@ -62,7 +64,7 @@ func (p *ulProgram) key() string {
 }
 
 func (p *ulProgram) canAsk() bool {
-	return (p.Kind == ulWindow || p.Kind == ulService || p.Kind == ulExplorer) && p.State != ulAsking && p.State != ulClosed
+	return (p.Kind == ulWindow || p.Kind == ulService || p.Kind == ulExplorer) && p.State != ulAsking && p.State != ulClosed && p.State != ulStarting
 }
 
 // canEnd says whether to offer the second choice: at once for what cannot be
@@ -127,7 +129,7 @@ type ulStatus struct {
 
 func (st *ulStatus) held() (n int) {
 	for i := range st.Programs {
-		if st.Programs[i].State != ulClosed {
+		if st.Programs[i].State != ulClosed && st.Programs[i].State != ulStarting {
 			n++
 		}
 	}
@@ -148,10 +150,18 @@ type ulSystem interface {
 	Alive(ulProc) bool
 	// Ask asks a program to close and does not wait for it.
 	Ask(p ulProgram) error
-	// Stop stops a service or restarts Explorer, and waits for it.
+	// Stop stops a service or restarts Explorer, and waits for it. It gives
+	// ulNoDesktop when Explorer closed and did not come back.
 	Stop(ctx context.Context, p ulProgram) error
 	Start(p ulProgram) error
 	End(p ulProgram) error
+}
+
+// ulNoDesktop says that Explorer is closed and nothing brought it back.
+type ulNoDesktop struct{}
+
+func (ulNoDesktop) Error() string {
+	return "The desktop and the taskbar did not come back. Press Start it again. If that does not help, press Ctrl+Shift+Esc, choose Run new task and type explorer"
 }
 
 const ulLanes = 4
@@ -159,6 +169,7 @@ const ulLanes = 4
 var (
 	ulPatient = 15 * time.Second // for a program that was asked to close
 	ulPause   = 100 * time.Millisecond
+	ulWarm    = 2 * time.Second // for a service that was started to open its files
 )
 
 type ulJob struct {
@@ -333,7 +344,7 @@ func (j *ulJob) begin(keys []string, fit func(*ulProgram) bool) (context.Context
 	for i := range j.st.Programs {
 		for _, k := range keys {
 			if p := &j.st.Programs[i]; p.key() == k && fit(p) {
-				p.State, p.Note = ulAsking, ""
+				p.State, p.Note, p.Trouble = ulAsking, "", false
 				out = append(out, *p)
 			}
 		}
@@ -379,13 +390,16 @@ func (j *ulJob) close(sys ulSystem, keys []string, log func(string, ...any)) err
 			all.Add(1)
 			go func() {
 				defer all.Done()
-				state, note, again := ulClosed, "", false
+				state, note, again, trouble := ulClosed, "", false, false
 				switch p.Kind {
 				case ulService, ulExplorer:
 					if err := sys.Stop(ctx, p); err != nil {
 						state, note = ulFailed, ulWords(err)
+						trouble = errors.As(err, &ulNoDesktop{})
+					} else if p.Kind == ulExplorer {
+						note = "It was started anew and does not use it."
 					}
-					again = state == ulClosed && p.Kind == ulService
+					again = trouble || state == ulClosed && p.Kind == ulService
 				default:
 					if err := sys.Ask(p); err != nil {
 						state, note = ulFailed, ulWords(err)
@@ -398,7 +412,7 @@ func (j *ulJob) close(sys ulSystem, keys []string, log func(string, ...any)) err
 						}
 					}
 				}
-				j.mark(p.key(), func(q *ulProgram) { q.State, q.Note, q.Again = state, note, again })
+				j.mark(p.key(), func(q *ulProgram) { q.State, q.Note, q.Again, q.Trouble = state, note, again, trouble })
 				log("%s", ulLog(p, state, note))
 			}()
 		}
@@ -439,29 +453,62 @@ func (j *ulJob) end(sys ulSystem, key string, log func(string, ...any)) error {
 	return nil
 }
 
-// again starts a service that was stopped here.
+// again starts what was stopped here, and then looks whether it uses the
+// place again.
 func (j *ulJob) again(sys ulSystem, key string, log func(string, ...any)) error {
-	st := j.status()
-	for _, p := range st.Programs {
-		if p.key() != key || !p.Again {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.st.Running || j.st.Acting {
+		return errors.New("Wait until Drive Toolkit has finished looking")
+	}
+	for i := range j.st.Programs {
+		q := &j.st.Programs[i]
+		if q.key() != key || !q.Again {
 			continue
 		}
-		err := sys.Start(p)
-		j.mu.Lock()
-		for i := range j.st.Programs {
-			if q := &j.st.Programs[i]; q.key() == key && q.Again {
-				if q.Note = "It runs again."; err != nil {
-					q.Note = "It could not be started. " + ulWords(err)
-				} else {
-					q.Again = false
-				}
-			}
-		}
-		j.mu.Unlock()
-		log("%s: started again, %v", p.Name, err == nil)
-		return err
+		j.st.Acting = true
+		q.State, q.Note, q.Again, q.Trouble = ulStarting, "It is being started.", false, false
+		go j.start(sys, *q, log)
+		return nil
 	}
 	return errors.New("It runs already")
+}
+
+func (j *ulJob) start(sys ulSystem, p ulProgram, log func(string, ...any)) {
+	err := sys.Start(p)
+	if err == nil {
+		for end := time.Now().Add(ulWarm); !ulUses(sys, p) && time.Now().Before(end); time.Sleep(ulPause) {
+		}
+	}
+	j.mark(p.key(), func(q *ulProgram) {
+		q.State, q.Note = ulClosed, "It runs again and does not use it."
+		if err != nil {
+			q.Note, q.Again, q.Trouble = "It could not be started. "+ulWords(err), true, true
+			if errors.As(err, &ulNoDesktop{}) {
+				q.Note = ulWords(err)
+			}
+		}
+	})
+	if err != nil {
+		log("%s: not started again. %s", p.Name, ulWords(err))
+	} else {
+		log("%s: started again", p.Name)
+	}
+	j.settle(sys)
+}
+
+// ulUses says whether the program has one of its places open again. It has
+// another number since it was started.
+func ulUses(sys ulSystem, p ulProgram) bool {
+	for _, f := range p.Files {
+		pids, _ := sys.Using(f)
+		for _, pid := range pids {
+			if q, ok := sys.Who(pid); ok && q.key() == p.key() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // settle asks once more about every place that was busy: a program can have
@@ -509,7 +556,7 @@ func (j *ulJob) settle(sys ulSystem) {
 				continue
 			}
 			if q.State == ulClosed {
-				p.Note = "It was closed and has started again."
+				p.Note = "It has started again and uses it."
 				if q.Kind == ulExplorer {
 					p.Note = "It was started anew and uses it again."
 				}
@@ -529,6 +576,9 @@ func (j *ulJob) settle(sys ulSystem) {
 		}
 		switch {
 		case still:
+		case q.Trouble: // it lets go of the file, and still something is wrong
+			q.State = ulClosed
+			j.st.Programs = append(j.st.Programs, q)
 		case q.State == ulClosed || doubt:
 			j.st.Programs = append(j.st.Programs, q)
 		default:
