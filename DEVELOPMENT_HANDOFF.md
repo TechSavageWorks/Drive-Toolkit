@@ -37,6 +37,7 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 | Restart Explorer as administrator on Windows Server 2012, where 0.8.17 left no taskbar | 0.8.18 fixes it; tested on GitHub's Windows Server 2025 with a desktop of fewer rights, not yet on Server 2012 |
 | Take Drive Toolkit out of the old repository | a pull request there from `claude/project-thread-jqdojg`; it merges after the other program's 3.6.75 |
 | Full test on a real counterfeit drive, and the background check on real NVMe and SATA drives without administrator rights | rules 1006 and 1008 |
+| Two-way sync of folders | not begun; one way is in (rule 1009). It needs a record of what both folders had, to tell a deleted file from a new one |
 | A rescue USB drive that restores the drive Windows runs from (approved 2026-12-26) | after image backup (rules 1013 to 1015), as a pull request of its own |
 | Ideas offered, not approved | a smaller target drive, startup repair, secure erase, BIOS to UEFI |
 

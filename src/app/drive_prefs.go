@@ -88,8 +88,12 @@ type mvShell struct {
 	// First is the page to open with, Pending one where something waits to be
 	// finished; both count from 1, and 0 is none.
 	First, Pending int
-	// Unlock is the file or folder the copy before this one was about.
-	Unlock string
+	// Ask is what Explorer's menu, or the copy before this one, was about.
+	Ask exAsk
+	// Menu says whether Explorer's menu has the entries, and the program they
+	// open when it is another copy. SetMenu adds or removes them.
+	Menu    func() (on bool, program string)
+	SetMenu func(on bool) error
 
 	asked  bool // Windows is asking the person now
 	toast  *screens.Toaster
@@ -131,11 +135,20 @@ func (s *mvScreen) openSettings() {
 	if h.Limited {
 		start.Restart = func() { s.elevate() }
 	}
-	screens.OpenDriveSettings(s.Ctx(), h.Upd, h.Prefs.theme(), s.setTheme, start, func() {
+	d := screens.OpenDriveSettings(s.Ctx(), h.Upd, h.Prefs.theme(), s.setTheme, start, func() {
 		if err := h.OpenLogs(); err != nil {
 			h.toast.Notice(err.Error(), true)
 		}
 	})
+	if body, ok := d.Body.(*ui.Box); ok {
+		// In front of the updates, which are the long part.
+		at := len(body.Children)
+		if at > 5 {
+			at = 5
+		}
+		body.Children = append(body.Children[:at:at], append(s.explorerSettings(), body.Children[at:]...)...)
+		s.Relay()
+	}
 }
 
 // attach puts the theme button, Settings and the update bar in the window.

@@ -165,7 +165,7 @@ func flList(path string, buffer []uint64) ([]flItem, error) {
 				Bytes:  int64(binary.LittleEndian.Uint64(b[40:])), ID: int64(binary.LittleEndian.Uint64(b[96:])),
 				When: time.Unix(int64(ntTime(binary.LittleEndian.Uint64(b[24:]))), 0), Write: int64(binary.LittleEndian.Uint64(b[24:]))}
 			if born := ntTime(binary.LittleEndian.Uint64(b[8:])); born > 0 {
-				i.Born = time.Unix(int64(born), 0)
+				i.Born, i.Birth = time.Unix(int64(born), 0), int64(binary.LittleEndian.Uint64(b[8:]))
 			}
 			switch {
 			case attributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 && tag&spNameSurrogate != 0:
@@ -370,6 +370,51 @@ func (flWindows) Head(path string, most int) ([]byte, error) {
 	return out, nil
 }
 
+type flOpenFile struct {
+	*os.File
+	size int64
+}
+
+func (f flOpenFile) Size() int64 { return f.size }
+
+func (flWindows) Open(path string) (flOpened, error) {
+	h, i, err := flOpen(path, 0)
+	if err != nil {
+		return nil, err
+	}
+	return flOpenFile{os.NewFile(uintptr(h), path), flSize(i)}, nil
+}
+
+func (flWindows) Stamp(path string, d flDated) error {
+	p, err := flLong(path)
+	if err != nil {
+		return err
+	}
+	h, err := windows.CreateFile(p, windows.FILE_WRITE_ATTRIBUTES|windows.FILE_READ_ATTRIBUTES, flReadAll, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return flUse(err)
+	}
+	defer windows.CloseHandle(h)
+	var i windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &i); err != nil {
+		return err
+	}
+	now := flTicks(i.LastWriteTime)
+	if now == d.Now && (d.BornNow == 0 || flTicks(i.CreationTime) == d.BornNow) {
+		return nil
+	}
+	if !flSameTime(now, d.Was) {
+		return errors.New("Its date was changed since")
+	}
+	of := func(ticks int64) *windows.Filetime {
+		if ticks == 0 {
+			return nil
+		}
+		return &windows.Filetime{HighDateTime: uint32(ticks >> 32), LowDateTime: uint32(ticks)}
+	}
+	return windows.SetFileTime(h, of(d.BornNow), nil, of(d.Now))
+}
+
 func (flWindows) Hash(ctx context.Context, path string, most int64, count func(int64)) (string, error) {
 	h, _, err := flOpen(path, windows.FILE_FLAG_SEQUENTIAL_SCAN)
 	if err != nil {
@@ -500,6 +545,77 @@ func (w flWindows) Across(ctx context.Context, from, to string, count func(int64
 		return err
 	}
 	return nil
+}
+
+// flLooks says whether a file still has the size and date it had.
+func flLooks(i windows.ByHandleFileInformation, bytes, write int64) bool {
+	return flSize(i) == bytes && flSameTime(flTicks(i.LastWriteTime), write)
+}
+
+func flTicks(t windows.Filetime) int64 {
+	return int64(t.HighDateTime)<<32 | int64(t.LowDateTime)
+}
+
+func (w flWindows) Put(ctx context.Context, from, to string, bytes, write int64, count func(int64)) error {
+	h, now, err := flOpen(from, 0)
+	if err != nil {
+		return err
+	}
+	windows.CloseHandle(h)
+	if !flLooks(now, bytes, write) {
+		return errFlChanged
+	}
+	was, err := w.copy(ctx, from, to, false, count)
+	if err != nil {
+		return err
+	}
+	if !flLooks(was, bytes, write) {
+		err = errFlChanged
+	} else {
+		err = flStamp(to, &was.CreationTime, &was.LastWriteTime)
+	}
+	if err != nil {
+		_ = w.Delete(to)
+	}
+	return err
+}
+
+func (w flWindows) Unput(ctx context.Context, from, to string, bytes, write int64) error {
+	part, err := flLong(to + flPartial)
+	if err != nil {
+		return err
+	}
+	_ = windows.SetFileAttributes(part, windows.FILE_ATTRIBUTE_NORMAL)
+	if err := windows.DeleteFile(part); err != nil && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) && !errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+		return flUse(err)
+	}
+	if !w.Exists(to) {
+		return nil
+	}
+	h, copied, err := flOpen(to, 0)
+	if err != nil {
+		return err
+	}
+	windows.CloseHandle(h)
+	if !flLooks(copied, bytes, write) {
+		return errFlNewer
+	}
+	if !w.Exists(from) {
+		return errFlOnly
+	}
+	h, original, err := flOpen(from, 0)
+	if err != nil {
+		return err
+	}
+	windows.CloseHandle(h)
+	if !flLooks(original, bytes, write) {
+		return errFlOnly
+	}
+	p, err := flLong(to)
+	if err != nil {
+		return err
+	}
+	return flRemove(p, copied)
 }
 
 // copy leaves the original where it is and gives what it was when it was read.
@@ -703,6 +819,15 @@ func (m *mvWindows) changeFiles(what, plan string, st flStatus, work func(contex
 		log("%s", ended)
 	})
 	return nil
+}
+
+// ReadList reads a list of names that the person chose.
+func (m *mvWindows) ReadList(path string) ([]byte, error) {
+	b, err := flWindows{}.Head(path, flListMost+1)
+	if err != nil {
+		return nil, errors.New("The list cannot be read. " + flWords(err))
+	}
+	return b, nil
 }
 
 func (m *mvWindows) FilesLast() (journal string, head flLine, steps int) { return flLast(m.journals()) }

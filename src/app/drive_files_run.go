@@ -44,11 +44,22 @@ type flDisk interface {
 	Twin(ctx context.Context, a, b string, count func(int64)) (bool, error)
 	// Head is the beginning of a file.
 	Head(path string, most int) ([]byte, error)
+	// Open reads a file in parts.
+	Open(path string) (flOpened, error)
+	// Stamp changes the dates of a file that still has the ones it had.
+	Stamp(path string, d flDated) error
 	// Hash reads a file, only its first bytes when most is not 0.
 	Hash(ctx context.Context, path string, most int64, count func(int64)) (string, error)
 	// Drop removes what an ended program left of a copy: the unfinished
 	// file, and the finished one when it is the same as the original.
 	Drop(ctx context.Context, copied, original string) error
+	// Put copies a file and leaves the original, which must still have this
+	// size and date. The copy is read back and compared like that of Across,
+	// and takes the rights of its new folder.
+	Put(ctx context.Context, from, to string, bytes, write int64, count func(int64)) error
+	// Unput removes such a copy again, and what an ended program left of it,
+	// when both files still have that size and date.
+	Unput(ctx context.Context, from, to string, bytes, write int64) error
 	MakeDir(path string) error
 	RemoveDir(path string) error // only an empty one
 
@@ -74,7 +85,8 @@ type flDisk interface {
 
 type flStatus struct {
 	Running  bool
-	Looking  bool // listing or comparing; nothing is changed
+	Asking   string // what files are read for while looking
+	Looking  bool   // listing or comparing; nothing is changed
 	Undoing  bool
 	Do       int
 	Seen     int   // files found while listing
@@ -90,6 +102,12 @@ type flStatus struct {
 	Look     *flLook
 	Groups   []flGroup
 	Links    []flFound
+	// Of a sync: the other folder, and what looks alike but is not.
+	Other  *flLook
+	Differ map[string]bool
+	// After it: whether both were compared again, and what still differs.
+	Checked bool
+	Left    int
 }
 
 // changing says whether files are being given new places right now.
@@ -153,10 +171,13 @@ func (j *flJob) finish(ctx context.Context, err error) {
 type flAsk struct {
 	Root  string
 	Do    int
-	Least int64 // the smallest duplicates that matter
-	Whole bool  // the whole folder moves, with everything in it
-	Taken int   // the photos to ask when they were taken
-	Links bool  // only the links
+	Least int64  // the smallest duplicates that matter
+	Whole bool   // the whole folder moves, with everything in it
+	Taken int    // the photos to ask when they were taken
+	Music int    // the music files to ask for their tags
+	Links bool   // only the links
+	To    string // the other folder of a sync
+	Exact bool   // its files are compared byte by byte
 }
 
 const flHead = 64 << 10
@@ -172,6 +193,17 @@ func (j *flJob) look(ctx context.Context, d flDisk, ask flAsk) error {
 		j.set(func(st *flStatus) { st.Links = found })
 		return ctx.Err()
 	}
+	if ask.Do == flSyncTo {
+		if err := flSyncPlaces(d.Guard(), flSync{From: ask.Root, To: ask.To}); err != nil {
+			return err
+		}
+		a, b, differ, err := j.lookBoth(ctx, d, ask.Root, ask.To, ask.Exact)
+		if err != nil {
+			return err
+		}
+		j.set(func(st *flStatus) { st.Look, st.Other, st.Differ = &a, &b, differ })
+		return ctx.Err()
+	}
 	root, closed := ask.Root, d.Guard().closed
 	if ask.Whole {
 		closed = func(string) string { return "" }
@@ -181,7 +213,19 @@ func (j *flJob) look(ctx context.Context, d flDisk, ask flAsk) error {
 		return err
 	}
 	if ask.Taken != flTakenNone {
-		j.taken(ctx, d, l, ask.Taken == flTakenAll)
+		j.askEach(ctx, l, ask.Taken == flTakenAll, flPhotos, "photos", func(i *flItem) {
+			if head, err := d.Head(flJoin(l.Root, i.Path), flPhotoHead); err == nil {
+				i.Taken = flPhotoDate(head)
+			}
+		})
+	}
+	if ask.Music != flTakenNone {
+		j.askEach(ctx, l, ask.Music == flTakenAll, flMusics, "music", func(i *flItem) {
+			if f, err := d.Open(flJoin(l.Root, i.Path)); err == nil {
+				i.Music = flReadMusic(f, f.Size())
+				f.Close()
+			}
+		})
 	}
 	var groups []flGroup
 	if ask.Do == flTwins {
@@ -294,25 +338,22 @@ func flAtOnce(ctx context.Context, lanes, n int, do func(ctx context.Context, i 
 	return first
 }
 
-// taken asks the photos of a listing when they were taken.
-func (j *flJob) taken(ctx context.Context, d flDisk, l flLook, deep bool) {
+// askEach reads something from the files of a listing with these endings.
+func (j *flJob) askEach(ctx context.Context, l flLook, deep bool, ends map[string]bool, what string, ask func(*flItem)) {
 	var photos []int
 	for n, i := range l.Items {
-		if !i.Dir && !i.Hidden && i.Why == "" && (deep || i.folder() == "") && flPhotos[strings.ToLower(filepath.Ext(i.name()))] {
+		if !i.Dir && !i.Hidden && i.Why == "" && (deep || i.folder() == "") && ends[strings.ToLower(filepath.Ext(i.name()))] {
 			photos = append(photos, n)
 		}
 	}
-	j.set(func(st *flStatus) { st.Of = len(photos) })
+	j.set(func(st *flStatus) { st.Of, st.Steps, st.Asking = len(photos), 0, what })
 	next, wait := make(chan int), sync.WaitGroup{}
 	for n := 0; n < 8; n++ {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
 			for n := range next {
-				i := &l.Items[n]
-				if head, err := d.Head(flJoin(l.Root, i.Path), flPhotoHead); err == nil {
-					i.Taken = flPhotoDate(head)
-				}
+				ask(&l.Items[n])
 				j.set(func(st *flStatus) { st.Steps++ })
 			}
 		}()
@@ -478,16 +519,28 @@ func (j *flJob) run(ctx context.Context, d flDisk, p flPlan, folder string, now 
 			st.OfBytes = 2 * p.Bytes // written and read back
 		} else if p.Do == flTwins {
 			st.OfBytes = p.Bytes
+		} else if p.Do == flSyncTo {
+			st.OfBytes = 2 * p.Bytes // what is set aside is not counted in it
 		}
 	})
 	if across {
-		free, err := d.Free(p.Dest)
-		if err != nil {
+		if err := flEnough(d, p.Dest, p.Bytes, len(p.Steps), "Nothing was moved"); err != nil {
 			return err
 		}
-		if need := p.Bytes + int64(len(p.Steps))*4096 + 64*growMiB; free < need {
-			return fmt.Errorf("There is not enough room: %s are needed and %s are free. Nothing was moved", spSize(need), spSize(free))
+	}
+	if p.Do == flSyncTo {
+		if err := flEnough(d, p.Dest, p.Bytes, len(p.Steps), "Nothing was copied"); err != nil {
+			return err
 		}
+	}
+	var apart map[string]bool // folders on other drives that files are sorted into
+	if p.Do == flSort {
+		var bytes int64
+		var err error
+		if apart, bytes, err = flFar(d, p); err != nil {
+			return err
+		}
+		j.set(func(st *flStatus) { st.OfBytes = 2 * bytes })
 	}
 	note, err := flOpenJournal(folder, p, now)
 	if err != nil {
@@ -532,19 +585,27 @@ func (j *flJob) run(ctx context.Context, d flDisk, p flPlan, folder string, now 
 				err = errors.New("It has changed since and is no longer the same")
 			}
 		}
-		if err == nil && s.To != "" && s.Now == nil {
+		if err == nil && s.To != "" && s.Now == nil && s.Stamp == nil {
 			err = folderFor(flParent(s.To))
 		}
-		if err == nil {
+		if err == nil && s.Copy != nil {
+			err = j.syncStep(ctx, d, note, s, folderFor, count)
+			var lost *flNoRecord
+			if errors.As(err, &lost) {
+				return err
+			}
+		} else if err == nil {
 			if err := note.write(flLine{flStep: s}); err != nil {
 				return fmt.Errorf("The record for undoing could not be written, so it stopped here: %w", err)
 			}
 			switch {
+			case s.Stamp != nil:
+				err = d.Stamp(s.From, *s.Stamp)
 			case s.Was != nil || s.Now != nil:
 				err = d.Relink(s.From, s.Was, s.Now)
 			case p.Do == flEmpty:
 				err = d.RemoveDir(s.From)
-			case across:
+			case across || p.Do == flSort && apart[flParent(s.To)]:
 				err = d.Across(ctx, s.From, s.To, count)
 			default:
 				err = d.Rename(s.From, s.To)
@@ -577,6 +638,9 @@ func (j *flJob) run(ctx context.Context, d flDisk, p flPlan, folder string, now 
 				return err
 			}
 		}
+	}
+	if p.Do == flSyncTo {
+		j.checkSync(ctx, d, p)
 	}
 	return nil
 }
@@ -652,6 +716,12 @@ func flBack(ctx context.Context, d flDisk, l flLine, last bool) error {
 			return d.Relink(l.From, nil, l.Was)
 		}
 		return d.Relink(l.From, l.Now, l.Was)
+	}
+	if l.Copy != nil {
+		return flUnput(ctx, d, l)
+	}
+	if l.Stamp != nil {
+		return d.Stamp(l.From, l.Stamp.back())
 	}
 	from := d.Exists(l.From)
 	if l.Dir && l.To == "" {

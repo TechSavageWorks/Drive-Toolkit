@@ -22,6 +22,7 @@ type flScreen struct {
 	some    bool // move only the files the filter names
 	filter  spFilter
 	by      int
+	rules   []flSortRule // nil until they were read
 	rule    flRule
 	lastID  int               // of the changes in it
 	changes *ui.Scroll        // the list of them
@@ -51,13 +52,14 @@ type flScreen struct {
 	total   *ui.Label
 	run     *ui.Button
 	links   flLinks
+	sync    flSyncScreen
 	ended   bool // what runs brings a move to an end
 	trip    bool // it moves a folder as a whole
 }
 
 var flToolAbout = [flToolCount]string{
 	"Also to another drive, with a link in the old place. Creates and repairs links",
-	"Loose files by kind, date, ending or size",
+	"Loose files by kind, date, ending or size, or by your own rules",
 	"Many at once: words, numbers, dates, letters",
 	"Set aside files that are there more than once",
 	"Remove folders with nothing in them",
@@ -130,15 +132,18 @@ func (h *flScreen) wants() flAsk {
 	}
 	ask := flAsk{Root: h.root, Do: h.do, Least: flLeast[h.least].Bytes, Whole: h.do == flMove && !h.some}
 	if h.do == flRename {
-		ask.Taken = h.rule.wants()
+		ask.Taken, ask.Music = h.rule.wants(), h.rule.wantsMusic()
+	}
+	if h.do == flSyncTo {
+		ask.To, ask.Exact = h.sync.to, h.sync.exact
 	}
 	return ask
 }
 
 // covers says whether a listing made for one ask also does for another.
 func (a flAsk) covers(b flAsk) bool {
-	enough := a.Taken >= b.Taken
-	a.Taken = b.Taken
+	enough := a.Taken >= b.Taken && a.Music >= b.Music
+	a.Taken, a.Music = b.Taken, b.Music
 	return enough && a == b
 }
 
@@ -157,7 +162,8 @@ func (s *mvScreen) lookFiles() {
 		s.render()
 		return
 	}
-	if h.root == "" || h.st.changing() {
+	h.sync.sure = false
+	if h.root == "" || h.do == flSyncTo && h.sync.to == "" || h.st.changing() {
 		s.render()
 		return
 	}
@@ -254,6 +260,8 @@ func (s *mvScreen) filesNumbers() {
 	switch {
 	case h.st.Looking && h.st.OfBytes > 0:
 		h.note.Text = fmt.Sprintf("Comparing files: %s of %s read", spSize(h.st.Bytes), spSize(h.st.OfBytes))
+	case h.st.Looking && h.st.Of > 0 && h.st.Asking == "music":
+		h.note.Text = fmt.Sprintf("Reading the tags of the music: %s of %s", hpNumber(int64(h.st.Steps)), hpNumber(int64(h.st.Of)))
 	case h.st.Looking && h.st.Of > 0:
 		h.note.Text = fmt.Sprintf("Reading when the photos were taken: %s of %s", hpNumber(int64(h.st.Steps)), hpNumber(int64(h.st.Of)))
 	case h.st.Looking:
@@ -289,8 +297,19 @@ func (s *mvScreen) planFiles() {
 	switch h.do {
 	case flMove:
 		h.plan, err = s.planMove(g)
+	case flSyncTo:
+		if h.st.Other != nil {
+			h.plan, err = flPlanSync(*h.look, *h.st.Other, g, h.sync.how, h.st.Differ, now)
+		}
+		h.sync.sure = false
+		h.plan.Skips = append(h.plan.Skips, h.missed...)
 	case flSort:
-		h.plan, err = flPlanSort(*h.look, g, h.by)
+		if h.by == flByRules {
+			s.sortRules()
+			h.plan, err = flPlanRules(*h.look, g, h.rules, now)
+		} else {
+			h.plan, err = flPlanSort(*h.look, g, h.by)
+		}
 	case flRename:
 		h.plan, err = flPlanRename(*h.look, g, h.rule, h.off, now)
 	case flEmpty:
@@ -406,8 +425,14 @@ func (s *mvScreen) filesOptions() []ui.Widget {
 	switch h.do {
 	case flMove:
 		return s.moveOptions()
+	case flSyncTo:
+		return s.syncOptions()
 	case flSort:
-		return []ui.Widget{s.flOption("By", flSeg(flByNames[:], h.by, func(i int) { h.by = i; s.replan() }))}
+		out := []ui.Widget{s.flOption("By", flSeg(flByNames[:], h.by, func(i int) { h.by = i; s.replan() }))}
+		if h.by == flByRules {
+			out = append(out, s.ruleOptions()...)
+		}
+		return out
 	case flRename:
 		return s.nameOptions()
 	case flTwins:
@@ -491,14 +516,22 @@ func (s *mvScreen) filesPage() (page, foot []ui.Widget) {
 	}
 	page = append(page, s.filesNews()...)
 	var cards []*ui.Choice
-	for i := range flToolNames {
-		cards = append(cards, &ui.Choice{Title: flToolNames[i], Desc: flToolAbout[i]})
+	at := 0
+	for i, do := range flCards {
+		if do == h.do {
+			at = i
+		}
+		about := "Copy what is new or changed, and keep a second folder up to date"
+		if do < flToolCount {
+			about = flToolAbout[do]
+		}
+		cards = append(cards, &ui.Choice{Title: flToolName(do), Desc: about})
 	}
 	tools := ui.NewChoiceGrid(cards...)
-	tools.MinW, tools.Selected = 170, h.do
-	tools.OnPick = func(i int) { h.do, h.st, h.links.back = i, flStatus{}, nil; s.lookFiles() }
+	tools.MinW, tools.Selected = 240, at
+	tools.OnPick = func(i int) { h.do, h.st, h.links.back = flCards[i], flStatus{}, nil; s.lookFiles() }
 	choose := mvCard()
-	if h.do != flMove {
+	if h.do != flMove && h.do != flSyncTo {
 		choose.Children = append(choose.Children, s.flPlace("Folder", h.root, "Choose the folder to organize", s.pickRoot))
 	}
 	choose.Children = append(choose.Children, s.filesOptions()...)
@@ -507,7 +540,7 @@ func (s *mvScreen) filesPage() (page, foot []ui.Widget) {
 		more, foot := s.makePage()
 		return append(page, more...), foot
 	}
-	if h.root == "" {
+	if h.root == "" || h.do == flSyncTo && h.sync.to == "" {
 		return page, nil
 	}
 	if h.st.Running {
@@ -569,6 +602,9 @@ func (s *mvScreen) filesNews() []ui.Widget {
 		out = append(out, ui.Notice("safetyWarn", "Finished, but not everything."+left, ui.ToneWarn))
 	case h.st.Done && h.st.Undoing:
 		out = append(out, ui.Notice("check", "Undone. Everything is back in its old place.", ui.ToneGood))
+	case h.st.Done && h.st.Do == flSyncTo:
+		text, tone := flSyncDone(h.st)
+		out = append(out, ui.Notice(map[bool]string{true: "check", false: "safetyWarn"}[tone == ui.ToneGood], text, tone))
 	case h.st.Done:
 		out = append(out, ui.Notice("check", flDone(h.st, h.lastDo), ui.ToneGood))
 	}
@@ -601,7 +637,7 @@ func flDone(st flStatus, head flLine) string {
 	case flSort:
 		return "Finished. " + n + " sorted into folders."
 	case flRename:
-		return "Finished. " + spCount(int64(st.Of), "name") + " changed."
+		return "Finished. " + spCount(int64(st.Of), "name or date") + " changed."
 	case flTwins:
 		return fmt.Sprintf(`Finished. %s set aside in the folder "%s" in %s. Delete that folder when you do not miss anything, that frees the room.`, n, flAside, head.Root)
 	}
@@ -613,6 +649,9 @@ func flWhat(l flLine, steps int) string {
 		return ""
 	}
 	text := flLinkWhat(l)
+	if *l.Do == flSyncTo {
+		text = "Copied from " + l.Root + " to " + l.Dest
+	}
 	if text == "" && *l.Do == flMove {
 		text = "Moved from " + l.Root + " to " + l.Dest
 	} else if text == "" {
@@ -632,10 +671,12 @@ func (s *mvScreen) filesPlan() []ui.Widget {
 	}
 	if h.do == flTwins {
 		out = append(out, ui.Notice("about", `Nothing is deleted. The others go into the folder "`+flAside+`" in this folder, with their old folders, and each is compared once more, byte by byte, before it goes there.`, ui.ToneMuted))
+	} else if h.do == flSyncTo {
+		out = append(out, s.syncNotes()...)
 	} else if h.plan.Trip != 0 {
 		out = append(out, s.tripNotes()...)
-	} else if h.do == flMove && !h.there.Together {
-		out = append(out, ui.Notice("about", "This goes to another drive. Each file is copied, read back from the new drive and compared. Only then the original is removed.", ui.ToneMuted))
+	} else if h.do == flMove && !h.there.Together || h.plan.away() {
+		out = append(out, ui.Notice("about", map[bool]string{false: "This goes to another drive.", true: "Some files go to another drive."}[h.do == flSort]+" Each file is copied, read back from the new drive and compared. Only then the original is removed.", ui.ToneMuted))
 	}
 	if h.do == flMove && len(h.plan.Skips) > 0 {
 		out = append(out, ui.Notice("safetyWarn", spCount(int64(len(h.plan.Skips)), "item")+" cannot be moved. See Left alone for the reasons.", ui.ToneWarn))
@@ -647,8 +688,14 @@ func (s *mvScreen) filesPlan() []ui.Widget {
 		h.why = false
 	}
 	if len(h.plan.Steps) == 0 && len(h.plan.Shown) == 0 && !h.why {
+		if h.do == flSyncTo && h.plan.hasSync() {
+			return out // only folders
+		}
 		text := map[int]string{flMove: "No file fits.", flSort: "There are no loose files to sort in this folder.", flRename: "No name changes yet. Fill in a change at the left.",
-			flTwins: "No file is there more than once.", flEmpty: "There are no empty folders."}[h.do]
+			flTwins: "No file is there more than once.", flEmpty: "There are no empty folders.", flSyncTo: "The other folder has everything already."}[h.do]
+		if h.do == flSort && h.by == flByRules && h.plan.Rest > 0 {
+			text = "No rule fits a file yet. Add a rule above, and name a folder for it."
+		}
 		return append(out, ui.Notice("check", text, ui.ToneMuted))
 	}
 	if h.do == flRename && !h.why {
@@ -688,6 +735,15 @@ func (s *mvScreen) filesList() ui.Widget {
 	case h.do == flTwins:
 		first.Title = "Set aside"
 		cols = append(cols, size, &ui.ListColumn{Key: "same", Title: "The same as this one, which stays", Width: 420, Text: func(k string) string { return flShort(p.Steps[at(k)].Same, p.Root) }})
+	case h.do == flSyncTo:
+		first.Title = "File"
+		first.Text = func(k string) string {
+			if st := p.Steps[at(k)]; st.Copy == nil {
+				return flShort(st.From, p.Dest)
+			}
+			return flShort(p.Steps[at(k)].From, p.Root)
+		}
+		cols = append(cols, size, &ui.ListColumn{Key: "what", Title: "What happens", Width: 190, Text: func(k string) string { return flSyncWhat(p.Steps[at(k)]) }})
 	case h.do == flEmpty:
 		first.Title = "Empty folder"
 	default:
@@ -772,7 +828,7 @@ func (h *flScreen) tick(l *ui.List, keys []string, from func(string) string, all
 
 func (s *mvScreen) filesFoot() []ui.Widget {
 	h := &s.files
-	if len(h.plan.Steps) == 0 {
+	if len(h.plan.Steps) == 0 && !(h.do == flSyncTo && h.plan.hasSync()) {
 		return nil
 	}
 	h.total = mvText("", 13, ui.WeightSemibold, ui.ToneText)
@@ -791,11 +847,16 @@ func (s *mvScreen) filesTotal() {
 	noun := "file"
 	if h.do == flRename {
 		noun = "new name"
+		for _, st := range p.Steps {
+			if st.Stamp != nil {
+				noun = "change"
+			}
+		}
 	}
 	if h.do == flEmpty || h.do == flMove && len(p.Steps) == 1 && p.Steps[0].Dir {
 		noun = "folder"
 	}
-	if h.plan.Do > flToolCount-1 {
+	if h.plan.Do > flToolCount-1 && h.plan.Do != flSyncTo {
 		noun = "link"
 	}
 	h.total.Text = spCount(int64(len(p.Steps)), noun)
@@ -806,19 +867,33 @@ func (s *mvScreen) filesTotal() {
 	if h.unfinished() {
 		h.total.Text = "First bring the last move to an end, at the top of this page."
 	}
-	h.run.Disabled = len(p.Steps) == 0 || h.unfinished()
+	h.run.Disabled = len(p.Steps) == 0 && !(h.do == flSyncTo && p.hasSync()) || h.unfinished()
+	h.run.Tooltip = ""
+	if h.syncBlocked() && !h.run.Disabled {
+		h.run.Disabled, h.run.Tooltip = true, "Tick above that files may be taken out of the other folder"
+	}
 	s.hold(h.run)
 }
 
 func (s *mvScreen) runFiles() {
 	h := &s.files
 	p := h.plan.without(h.off)
-	if len(p.Steps) == 0 || s.busy() || h.unfinished() {
+	if len(p.Steps) == 0 && !(p.Do == flSyncTo && p.hasSync()) || s.busy() || h.unfinished() || h.syncBlocked() {
 		return
 	}
 	h.touched, h.ended, h.trip = []string{p.Root, p.Dest}, false, p.Trip != 0
-	if p.Do >= flToolCount {
+	if p.Do == flSyncTo {
+		h.touched = h.touched[1:]
+	} else if p.Do >= flToolCount {
 		h.touched = h.touched[:1]
+	} else if p.away() {
+		seen := map[string]bool{}
+		for _, st := range p.Steps {
+			if dir := flParent(st.To); !seen[dir] {
+				seen[dir] = true
+				h.touched = append(h.touched, dir)
+			}
+		}
 	}
 	s.startFiles(func() error { return s.eng.FilesRun(p) })
 }
