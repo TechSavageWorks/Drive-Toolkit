@@ -38,8 +38,9 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 | Take Drive Toolkit out of the old repository | a pull request there from `claude/project-thread-jqdojg`; it merges after the other program's 3.6.75 |
 | Full test on a real counterfeit drive, and the background check on real NVMe and SATA drives without administrator rights | rules 1006 and 1008 |
 | Two-way sync of folders | not begun; one way is in (rule 1009). It needs a record of what both folders had, to tell a deleted file from a new one |
+| The erase of an NVMe drive by itself, on a spare real drive. Virtual disks have none, so it has never run | rule 1017 |
 | A rescue USB drive that restores the drive Windows runs from (approved 2026-12-26) | after image backup (rules 1013 to 1015), as a pull request of its own |
-| Ideas offered, not approved | a smaller target drive, startup repair, secure erase, BIOS to UEFI |
+| Ideas offered, not approved | a smaller target drive, startup repair, BIOS to UEFI |
 
 ## Layout exceptions
 

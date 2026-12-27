@@ -23,25 +23,28 @@ type mvFakeEngine struct {
 	images  []imImage
 	created *imNew
 
-	speed  sdStatus
-	tried  []sdAsk
-	tested []sdResult
-	health []hhDrive
-	guard  hhWatch
-	mu     sync.Mutex
-	facts  mvFacts
-	st     mvStatus
-	plan   *mvPlan
-	keep   *bool
-	off    bool
-	change *ptChange
-	part   ptStatus
-	limits ptLimits
-	limErr error
-	moved  *mvMoved
-	here   bool
-	old    string
-	refuse error
+	speed   sdStatus
+	tried   []sdAsk
+	tested  []sdResult
+	health  []hhDrive
+	guard   hhWatch
+	mu      sync.Mutex
+	facts   mvFacts
+	st      mvStatus
+	plan    *mvPlan
+	keep    *bool
+	off     bool
+	change  *ptChange
+	part    ptStatus
+	stopped bool
+	lost    lpStatus
+	wanted  []int32
+	limits  ptLimits
+	limErr  error
+	moved   *mvMoved
+	here    bool
+	old     string
+	refuse  error
 
 	shift   mvStatus
 	shiftBy int64
@@ -295,6 +298,25 @@ func (e *mvFakeEngine) PartStatus() ptStatus {
 	defer e.mu.Unlock()
 	return e.part
 }
+
+func (e *mvFakeEngine) LostLook(mvDisk, bool) error {
+	e.with(func() { e.lost = lpStatus{Running: true, Open: -1} })
+	return nil
+}
+func (e *mvFakeEngine) LostOpen(int) error {
+	e.with(func() { e.lost.Running, e.lost.Do = true, lpDoOpen })
+	return nil
+}
+func (e *mvFakeEngine) LostCopy(ids []int32, folder string) error {
+	e.with(func() { e.lost.Running, e.lost.Do, e.wanted = true, lpDoCopy, ids })
+	return nil
+}
+func (e *mvFakeEngine) LostStatus() (st lpStatus) { e.with(func() { st = e.lost }); return st }
+func (e *mvFakeEngine) LostStop() {
+	e.with(func() { e.lost.Running, e.lost.Canceled = false, true })
+}
+
+func (e *mvFakeEngine) PartStop() { e.with(func() { e.stopped = true }) }
 
 func (e *mvFakeEngine) Limits(ptChange) (ptLimits, error) { return e.limits, e.limErr }
 

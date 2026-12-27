@@ -5,6 +5,7 @@ package main
 // Windows opens disk images itself, through virtdisk.dll (rule 1015).
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -420,7 +421,7 @@ func (m *mvWindows) ImageCreate(n imNew) (out imImage, err error) {
 	if err != nil {
 		return out, err
 	}
-	if st := m.change(ptChange{Do: ptSetUp, Disk: d}); st.Error != "" {
+	if st := m.change(context.Background(), ptChange{Do: ptSetUp, Disk: d}); st.Error != "" {
 		return out, errors.New(st.Error)
 	}
 	if d, err = find(); err != nil {
@@ -430,7 +431,7 @@ func (m *mvWindows) ImageCreate(n imNew) (out imImage, err error) {
 	if len(free) == 0 {
 		return out, errors.New(ptNoRoom)
 	}
-	if st := m.change(ptChange{Do: ptCreate, Disk: d, Part: free[0], Bytes: free[0].Bytes / growMiB * growMiB, Letter: n.Letter, Label: n.Label, FS: ptNTFS}); st.Error != "" {
+	if st := m.change(context.Background(), ptChange{Do: ptCreate, Disk: d, Part: free[0], Bytes: free[0].Bytes / growMiB * growMiB, Letter: n.Letter, Label: n.Label, FS: ptNTFS}); st.Error != "" {
 		return out, errors.New(st.Error)
 	}
 	return imImage{File: n.File, Device: device, Letters: []string{n.Letter}}, nil

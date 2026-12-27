@@ -65,6 +65,8 @@ type mvWindows struct {
 	shift  mvJob
 	space  spJob
 	part   ptJob
+	wipe   mvJob
+	lost   lpJob
 	files  flJob
 	speed  sdJob
 	half   *mvPlan  // a copy whose catch-up stopped while it was written
