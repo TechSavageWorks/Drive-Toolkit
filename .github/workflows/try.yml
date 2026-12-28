@@ -27,6 +27,6 @@ jobs:
         run: |
           python .\scripts\assemble.py
           $env:NATIVE_PREVIEW_GDI='1'; $env:NATIVE_PREVIEW=Join-Path $pwd 'build\pictures'; $null=mkdir $env:NATIVE_PREVIEW -Force
-          go test -C build/tree -count=1 -tags drivetoolkit ./src/app -run 'TestMoveWindowISO'
+          go test -C build/tree -count=1 -tags drivetoolkit ./src/app -run 'TestMoveWindowISO|TestMoveWindowDiskImages'
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
-          foreach($file in '15-iso-folder','15-iso-disc'){ 'PICTURE '+$file+' '+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\build\pictures\$file.png")) }
+          foreach($file in '13-images'){ 'PICTURE '+$file+' '+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\build\pictures\$file.png")) }
