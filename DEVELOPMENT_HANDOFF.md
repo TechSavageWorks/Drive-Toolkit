@@ -10,6 +10,8 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 ## Latest release
 
+**0.9.2** is 0.9.1 with example names in the comments of the shared code; nothing works differently. The record below is of 0.9.1.
+
 **0.9.1**, 2026-12-27, tag `v0.9.1` on commit `d2eaad5`. SHA-256 of `Drive-Toolkit.exe`: `a5d984654a944dcfaec521ed1b7d0049930e55146cfcf3e7f880534bb4add97b`.
 
 - Passed before it was published: the Windows checks with virtual disks on the same program (run 52151661906), a start from a rescue drive with a restore of Windows in a VM (run 52151661855), signing, and the update between two signed versions (run 52158342331).
