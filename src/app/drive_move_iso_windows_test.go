@@ -98,7 +98,12 @@ func TestMoveISOForReal(t *testing.T) {
 	}
 
 	hard := filepath.Join(at, "hard")
-	put(hard, strings.Repeat("long ", 30)+"name.txt", 5000)
+	for _, n := range []string{"name.txt", "names.txt", "other.txt"} {
+		put(hard, strings.Repeat("long ", 30)+n, 5000)
+	}
+	put(hard, strings.Repeat("測試", 60)+".txt", 5000)
+	put(hard, strings.Repeat("n", 120)+".txt", 5000)
+	put(hard, strings.Repeat("folder ", 28)+`end\in it.txt`, 5000)
 	put(hard, `1\2\3\4\5\6\7\8\9\10\deep.txt`, 5000)
 	put(hard, strings.Repeat(`a rather long folder name\`, 11)+"far.txt", 5000)
 	big, err := os.Create(put(hard, "big.bin", 10))
@@ -133,6 +138,12 @@ func TestMoveISOForReal(t *testing.T) {
 			t.Fatal(image, err)
 		}
 		letter := image.Letters[0]
+		if list, err := os.ReadDir(letter + `:\`); c.from == hard {
+			for _, e := range list {
+				t.Logf("%d %s", len([]rune(e.Name())), e.Name())
+			}
+			t.Log(err)
+		}
 		if c.from == plain {
 			for _, n := range names {
 				made, err := os.ReadFile(letter + `:\` + n)

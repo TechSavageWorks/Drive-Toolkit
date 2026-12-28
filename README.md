@@ -47,7 +47,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 <tr>
 <td width="33%" valign="top"><h3>🗄️ Back up a drive</h3>Saves a whole drive in one file while you keep working.</td>
 <td width="33%" valign="top"><h3>♻️ Restore</h3>Puts a backup back on a drive, or lets you copy single files out of it.</td>
-<td width="33%" valign="top"><h3>💿 Disk images</h3>Opens ISO, VHD and VHDX files as drives, and makes new ones.</td>
+<td width="33%" valign="top"><h3>💿 Disk images</h3>Opens ISO, VHD and VHDX files as drives, and makes new ones, also ISO files from a folder or a disc.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><h3>🛟 Lost partitions</h3>Finds deleted partitions and copies their files to another drive.</td>
@@ -121,6 +121,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **A restored Windows** is prepared to start from an NVMe or a SATA drive. While the drive it came from is still connected, the restored one stays offline, because Windows cannot use both.
 - **Rescue USB drive:** starts a computer whose Windows no longer starts, finds your backups on the connected drives and restores one. It is made from this computer's own Windows Recovery. The computer needs UEFI, and the backup must be on a drive that is not locked by BitLocker.
 - **Disk images:** open an ISO, VHD or VHDX file as a drive, for reading only unless you tick **Allow changes**. Make an empty VHDX or VHD file that works like a drive of its own.
+- **ISO files:** **New ISO file…** under **Disk images** puts a folder into an ISO file, or copies a CD, DVD or Blu-ray disc into one. Every file, or the whole disc, is compared afterwards. Music CDs and copy-protected discs cannot be copied, and an ISO file made from a folder does not start a computer.
 - **Not protected by BitLocker:** a backup can be read by anyone who has the file, also when the drive uses BitLocker.
 
 ### Organize

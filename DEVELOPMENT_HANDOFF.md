@@ -53,6 +53,7 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 - UEFI and GPT system drives only. Moving Windows was done once on a real computer; moving partitions is tested on virtual disks only.
 - Backups: only drives with 512-byte sectors, and the restored drive must hold the partitions at their old size.
+- ISO files: copying a disc was tested with opened ISO files, never with a real CD, DVD or Blu-ray drive. The refusals of music CDs, copy-protected discs and discs with several sessions follow Windows' documents and were never seen on a real disc. ISO files from folders do not start a computer.
 - The rescue drive starts only computers with UEFI and sees neither BitLocker drives nor network folders. It was never started on a real computer, only in a virtual machine.
 - A power cut while Windows shrinks a partition is not tested.
 - Starting from a drive that was copied in a USB enclosure and then put inside is not covered by an automatic test.

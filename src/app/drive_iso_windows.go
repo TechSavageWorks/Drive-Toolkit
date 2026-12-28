@@ -54,6 +54,7 @@ const (
 
 	dscItemWhenSet   = 14 // IFsiItem
 	dscItemHiddenSet = 16
+	dscItemNameIn    = 17
 	dscFolderAdd     = 26 // IFsiDirectoryItem
 	dscFileDataSet   = 23 // IFsiFileItem
 
@@ -63,6 +64,7 @@ const (
 	dscKindAll   = 7 // ISO 9660, Joliet and UDF
 	dscKindUDF   = 4
 	dscMostBlock = 0x7fffffff
+	dscNameSure  = 100 // names up to this length always stay as they are
 
 	ioctlCDTracks      = 0x00024000 // IOCTL_CDROM_READ_TOC
 	ioctlCDLastSession = 0x00024038 // IOCTL_CDROM_GET_LAST_SESSION
@@ -292,6 +294,16 @@ func (m *mvWindows) makeFolderISO(ctx context.Context, ask bkAsk, log mvLog) err
 		if err != nil {
 			return err
 		}
+		var short []string
+		t.each(func(n *dscNode, _ string) {
+			if n.Made != "" {
+				short = append(short, n.Made)
+				log("Shortened name: %s is %s in the ISO file.", n.Path, n.Made)
+			}
+		})
+		if len(short) > 0 {
+			m.bkNote("Some names are too long for an ISO file and were shortened: " + dscSome(short) + ". The log lists all of them.")
+		}
 		m.bkStep(dscStepWrite, log)
 		bkNow.set(func(s *mvStatus) { s.Total = stream.size })
 		buf := make([]byte, growMiB)
@@ -404,6 +416,16 @@ func dscBuild(ctx context.Context, t dscTree, open map[*dscNode]*dscObject, labe
 		if err := folder.call(dscFolderAdd, uintptr(unsafe.Pointer(item))); err != nil {
 			return err
 		}
+		if len([]rune(k.Name)) > dscNameSure {
+			var b *uint16
+			if err := item.call(dscItemNameIn, dscKindUDF, uintptr(unsafe.Pointer(&b))); err != nil {
+				return err
+			}
+			if made := windows.UTF16PtrToString(b); made != k.Name {
+				k.Made = made
+			}
+			dscTextFree.Call(uintptr(unsafe.Pointer(b)))
+		}
 		if k.Dir {
 			return fill(item, k)
 		}
@@ -483,15 +505,27 @@ func dscCompare(ctx context.Context, partial, from string, t dscTree) error {
 			return fmt.Errorf("Windows cannot read the new ISO file: %w", dscCause(err))
 		}
 	}
-	for _, f := range t.files() {
-		if err := dscSame(ctx, disc+`\`+f.Path, dscPath(filepath.Join(from, f.Path)), f.Bytes); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return fmt.Errorf("%s is not the same in the ISO file: %w", f.Path, err)
+	err = nil
+	t.each(func(f *dscNode, made string) {
+		if err != nil {
+			return
 		}
+		if err = ctx.Err(); err != nil {
+			return
+		}
+		if f.Dir {
+			_, err = os.Stat(`\\?\` + disc + `\` + made)
+		} else {
+			err = dscSame(ctx, disc+`\`+made, dscPath(filepath.Join(from, f.Path)), f.Bytes)
+		}
+		if err != nil && ctx.Err() == nil {
+			err = fmt.Errorf("%s is not the same in the ISO file: %w", f.Path, dscCause(err))
+		}
+	})
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-	return nil
+	return err
 }
 
 func dscSame(ctx context.Context, made, original string, size int64) error {

@@ -58,6 +58,7 @@ type dscNode struct {
 	Bytes  int64
 	When   time.Time
 	Kids   []*dscNode
+	Made   string // its name in the ISO file when that had to be shorter
 }
 
 type dscTree struct {
@@ -135,19 +136,25 @@ func dscCause(err error) error {
 	return err
 }
 
-// files lists every file, so that they can be compared.
-func (t dscTree) files() (out []*dscNode) {
-	var walk func(*dscNode)
-	walk = func(n *dscNode) {
+// each goes through everything, with the path that it has in the ISO file.
+func (t dscTree) each(do func(n *dscNode, made string)) {
+	var walk func(*dscNode, string)
+	walk = func(n *dscNode, at string) {
 		for _, k := range n.Kids {
-			if k.Dir {
-				walk(k)
-			} else {
-				out = append(out, k)
-			}
+			made := at + vmNonEmpty(k.Made, k.Name)
+			do(k, made)
+			walk(k, made+`\`)
 		}
 	}
-	walk(t.Root)
+	walk(t.Root, "")
+}
+
+func (t dscTree) files() (out []*dscNode) {
+	t.each(func(n *dscNode, _ string) {
+		if !n.Dir {
+			out = append(out, n)
+		}
+	})
 	return out
 }
 
