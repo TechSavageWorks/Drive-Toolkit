@@ -189,7 +189,9 @@ func (s *mvScreen) dscDiscs() (out []ui.Widget) {
 			continue
 		}
 		card.Children = append(card.Children, mvText(spSize(d.Bytes)+" to copy", 12.5, ui.WeightNormal, ui.ToneMuted))
-		card.Cursor, card.OnClick = ui.CursorHand, func() { s.dscDisc(d); s.say = ""; s.render() }
+		if d.Letter != f.letter {
+			card.Cursor, card.OnClick = ui.CursorHand, func() { s.dscDisc(d); s.say = ""; s.render() }
+		}
 		card.StyleFn = func(x *ui.Ctx) ui.Style {
 			st := ui.Style{Background: x.Theme.Surface, Border: x.Theme.LineStrong, BorderW: 1, Radius: 8, Padding: ui.Uniform(14)}
 			if d.Letter == f.letter {
