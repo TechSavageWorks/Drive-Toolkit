@@ -205,6 +205,8 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Disk images</b></summary><br><img src="docs/images/disk-images.png" width="900" alt="An ISO file and a VHDX file open as drives, each with buttons to show its files and close it"></details>
 
+<details><summary><b>Explorer's right-click menu</b></summary><br><img src="docs/images/explorer-menu.png" width="782" alt="The menu Drive Toolkit on drive C: in Explorer, with entries to show what fills it, clean up, check its health, test its speed, back it up and change its partitions"></details>
+
 <details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look, the entries for Explorer and the update page"></details>
 
 ## Download
