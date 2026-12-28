@@ -137,7 +137,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **Find empty folders** and remove them.
 - **A list first, an undo after.** You see every change before it happens, and what is left alone and why.
 - **Protected:** folders of Windows, folders of programs (these only move with a link), and files that are kept online.
-- **In Explorer's right-click menu,** when you turn it on in **Settings**: **What uses this?**, **Show what fills this folder** and **Organize this folder**.
+- **In Explorer's right-click menu,** when you turn it on in **Settings**: a menu **Drive Toolkit** on files, folders, drives and disk images, with the tools that fit.
 - **Favorites and saved filters** for folders and files you come back to.
 
 ## Screenshots
@@ -272,7 +272,17 @@ These are drawn by the app's own window on Windows, with example drives.
 - **Keep a second copy of a folder:** on **Organize**, open **Copy and sync folders**, choose both folders, look at the list and press **Copy**. Press **Save this pair** to have both at hand next time.
 - **Sort by your own rules:** open **Sort into folders**, choose **My rules** and press **Add a rule**. Type words such as `*.pdf invoice` and a folder such as `Invoices`. The first rule that fits a file decides.
 - **Rename from a list:** make two columns in Excel, the name now and the new name, and save it as CSV. Under **Rename files and folders**, add **Names from a list**.
-- **Open it from Explorer:** in **Settings**, tick **Show Drive Toolkit when I right-click files, folders and drives**. On Windows 11 the entries are under **Show more options**. Take the tick off before you delete the program.
+- **Open it from Explorer:** in **Settings**, tick **Show Drive Toolkit when I right-click files, folders and drives**. On Windows 11 the menu **Drive Toolkit** is under **Show more options**. Take the tick off before you delete the program.
+
+  | Right-click | What the menu offers |
+  | --- | --- |
+  | A file | What uses this?, Create a link to it |
+  | A folder | Show what fills this folder, Organize, Copy or sync, Rename files, Find duplicates, Make an ISO file, Move to another place, What uses this?, Create a link to it |
+  | The empty space in an open folder | Show what fills this folder, Organize, Copy or sync, Rename files, Find duplicates, Make an ISO file |
+  | A drive | Show what fills this drive, Clean up, Check its health, Test its speed, Back up, Change its partitions |
+  | An ISO, VHD or VHDX file | Open as a drive (for reading only), and for VHDX also Restore or check this backup |
+
+  An entry only opens the right page with what you clicked. Entries with a shield need administrator rights, so Windows asks for your permission first.
 - **Get rid of duplicates:** press **Set aside**, check that you miss nothing, then delete the folder **Duplicates set aside** in Explorer. That frees the room.
 - **Take a change back:** press **Undo** at the top of **Organize**. Undoing again takes back the change before it.
 

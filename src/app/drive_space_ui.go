@@ -14,39 +14,41 @@ import (
 )
 
 type spScreen struct {
-	want    string // a folder to show once the drives are listed
-	volumes []spVolume
-	loading bool
-	sized   bool     // names and sizes of all drives were read
-	old     *spIndex // the engine's last scan, when it is out of date
-	err     string
-	letter  string   // or a folder's path
-	folders []string // chosen while the app is open, the newest first
-	view    int
-	scan    spScan
-	x       *spIndex // the scan as it is shown
-	every   *spIndex // the last one that counts every name
-	at      int32    // the folder shown
-	sel     int32    // the file or folder picked in any view, -1 for none
-	opened  map[int32]bool
-	lists   map[int]*ui.List
-	find    spFilter
-	field   *ui.TextField
-	past    int // the earlier scan compared with, -1 for the usual one
-	res     spResult
-	asked   string
-	clean   spCleanStatus
-	kept    map[string]*spSeen // what is known of the drives, by letter
-	chosen  map[string]bool
-	watched bool
-	opt     spOptions
-	side    int32   // the folder in the map beside the list, -1 for the one shown
-	rest    *spRest // the block of small things picked in the map
-	stopped bool    // the person ended the scan
-	bar     *mvBar
-	note    *ui.Label
-	total   *ui.Label
-	run     *ui.Button
+	want string // a folder to show once the drives are listed
+	// wantClean says that it is a drive to clean up.
+	wantClean bool
+	volumes   []spVolume
+	loading   bool
+	sized     bool     // names and sizes of all drives were read
+	old       *spIndex // the engine's last scan, when it is out of date
+	err       string
+	letter    string   // or a folder's path
+	folders   []string // chosen while the app is open, the newest first
+	view      int
+	scan      spScan
+	x         *spIndex // the scan as it is shown
+	every     *spIndex // the last one that counts every name
+	at        int32    // the folder shown
+	sel       int32    // the file or folder picked in any view, -1 for none
+	opened    map[int32]bool
+	lists     map[int]*ui.List
+	find      spFilter
+	field     *ui.TextField
+	past      int // the earlier scan compared with, -1 for the usual one
+	res       spResult
+	asked     string
+	clean     spCleanStatus
+	kept      map[string]*spSeen // what is known of the drives, by letter
+	chosen    map[string]bool
+	watched   bool
+	opt       spOptions
+	side      int32   // the folder in the map beside the list, -1 for the one shown
+	rest      *spRest // the block of small things picked in the map
+	stopped   bool    // the person ended the scan
+	bar       *mvBar
+	note      *ui.Label
+	total     *ui.Label
+	run       *ui.Button
 }
 
 // spSeen is what the page found out about a drive while the app is open.
@@ -249,8 +251,12 @@ func (s *mvScreen) openSpace(read, again bool) {
 				}
 			}
 			if want := h.want; want != "" {
-				h.want = ""
-				s.showFolder(want)
+				if h.want = ""; h.wantClean {
+					h.wantClean = false
+					s.askedClean(want)
+				} else {
+					s.showFolder(want)
+				}
 			}
 			s.render()
 		})

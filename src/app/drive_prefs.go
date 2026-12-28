@@ -97,6 +97,8 @@ type mvShell struct {
 	// open when it is another copy. SetMenu adds or removes them.
 	Menu    func() (on bool, program string)
 	SetMenu func(on bool) error
+	// waits is what Explorer's menu asked for and needs administrator rights.
+	waits exAsk
 
 	asked  bool // Windows is asking the person now
 	toast  *screens.Toaster

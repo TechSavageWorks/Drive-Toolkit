@@ -85,6 +85,10 @@ type mvScreen struct {
 	speed    sdScreen
 	backup   bkScreen
 	shell    *mvShell
+	aim      string // the drive Explorer's menu asked for, until the drives are read
+	aimed    int    // that drive, counted from 1
+	aimCard  *ui.Box
+	aimNew   bool // it was not scrolled to yet
 
 	head    *ui.Box
 	look    *ui.IconButton
@@ -229,7 +233,7 @@ func (s *mvScreen) read() {
 	if s.reading || s.busy() || s.shell.Limited {
 		return
 	}
-	s.reading, s.readErr, s.say = true, "", ""
+	s.reading, s.readErr, s.say, s.aimed = true, "", "", 0
 	s.render()
 	old := s.facts
 	go func() {
@@ -267,8 +271,13 @@ func (s *mvScreen) read() {
 				if s.page == mvPageStart {
 					s.findTarget()
 				}
+				if letter := s.aim; letter != "" && !s.takeAim() {
+					s.tell(letter+": is not one of these drives. Network drives and discs cannot be chosen here.", ui.ToneWarn)
+				}
 			}
+			s.aim = ""
 			s.render()
+			s.toAim()
 		})
 	}()
 }

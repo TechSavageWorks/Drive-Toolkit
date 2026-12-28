@@ -14,19 +14,25 @@ import (
 func TestMoveExplorerKeys(t *testing.T) {
 	const classes = `Software\DriveToolkitTest`
 	clean := func() {
-		for _, of := range []string{`*`, "Directory", "Drive"} {
-			_ = registry.DeleteKey(registry.CURRENT_USER, classes+`\`+of+`\shell\Other`)
-			_ = registry.DeleteKey(registry.CURRENT_USER, classes+`\`+of+`\shell`)
-			_ = registry.DeleteKey(registry.CURRENT_USER, classes+`\`+of)
-		}
-		_ = registry.DeleteKey(registry.CURRENT_USER, classes)
+		_ = exDrop(classes)
 	}
 	clean()
 	defer clean()
-	if on, _ := exRead(classes); on {
+	if on, _, _ := exRead(classes); on {
 		t.Fatal("on before it was turned on")
 	}
 	program := `D:\My tools\Drive Toolkit.exe`
+	for _, old := range exOld { // what 0.9.2 wrote
+		k, _, err := registry.CreateKey(registry.CURRENT_USER, classes+`\`+old+`\command`, registry.SET_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = k.SetStringValue("", exCommand(program, exSpaceArg, "%1"))
+		k.Close()
+	}
+	if on, at, made := exRead(classes); !on || at != program || made != "" {
+		t.Fatal("the entries of 0.9.2:", on, at, made)
+	}
 	if err := exWrite(classes, program); err != nil {
 		t.Fatal(err)
 	}
@@ -35,13 +41,14 @@ func TestMoveExplorerKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.Close()
-	if on, at := exRead(classes); !on || at != program {
-		t.Fatal(on, at)
+	_, want := exValues(program)
+	if on, at, made := exRead(classes); !on || at != program || made != want {
+		t.Fatal(on, at, made)
 	}
 	if err := exRemove(classes); err != nil {
 		t.Fatal(err)
 	}
-	if on, _ := exRead(classes); on {
+	if on, _, _ := exRead(classes); on {
 		t.Fatal("still on")
 	}
 	k, err := registry.OpenKey(registry.CURRENT_USER, classes+`\Directory\shell`, registry.ENUMERATE_SUB_KEYS)
@@ -55,6 +62,12 @@ func TestMoveExplorerKeys(t *testing.T) {
 	}
 	if err := exRemove(classes); err != nil {
 		t.Fatal("removing nothing:", err)
+	}
+	for _, old := range exOld {
+		if k, err := registry.OpenKey(registry.CURRENT_USER, classes+`\`+old, registry.QUERY_VALUE); err == nil {
+			k.Close()
+			t.Error("left behind:", old)
+		}
 	}
 	for _, path := range []string{`C:\`, `D:\My files\100% & more`, `C:\a.txt`} {
 		args, err := windows.DecomposeCommandLine(`"` + program + `" ` + exSpaceArg + ` "` + path + `"`)

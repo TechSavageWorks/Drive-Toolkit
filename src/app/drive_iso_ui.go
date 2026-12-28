@@ -36,9 +36,8 @@ func (s *mvScreen) isoFrom(folder string) {
 	if s.tab != mvTabBackup {
 		s.tabs.Pick(mvTabBackup)
 	}
-	if h.st.Running {
+	if s.letBusy(s.busy(), "the work that is running") {
 		s.render()
-		s.shell.toast.Notice("Wait until this is finished.", true)
 		return
 	}
 	h.view, h.making, h.ended, h.news, s.say = bkViewImages, false, false, "", ""

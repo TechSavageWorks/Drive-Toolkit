@@ -56,6 +56,8 @@ func (s *mvScreen) elevate(args ...string) {
 	args = append([]string{mvTabArg, strconv.Itoa(s.tab)}, args...)
 	if s.tab == mvTabUnlock && s.lock.path != "" {
 		args = append(args, ulPathArg, s.lock.path)
+	} else if a := h.waits; a.tab() == s.tab {
+		args = append(args, a.Arg, a.Path)
 	}
 	s.render()
 	go func() {

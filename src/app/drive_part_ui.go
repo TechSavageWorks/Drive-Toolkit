@@ -104,6 +104,7 @@ func (s *mvScreen) partsPage() (page, foot []ui.Widget) {
 			s.render()
 		}
 		card := mvCard(mvText(mvDriveName(d), 14, ui.WeightBold, ui.ToneText), mvText(mvDriveLine(d)+"  ·  "+ptStyle(d), 12.5, ui.WeightNormal, ui.ToneMuted), bar)
+		s.mark(d, card)
 		if why := ptDrive(*s.facts, d); why != "" {
 			card.Children = append(card.Children, mvText(why+".", 12.5, ui.WeightNormal, ui.ToneMuted))
 		}
