@@ -56,3 +56,4 @@ In rules 440 to 499 "the app" is Server Inventory and Migration Manager, and `re
 | [1018](rules/1011-1020.md#rule-1018) | Finding lost partitions only reads the drive and puts nothing back |
 | [1019](rules/1011-1020.md#rule-1019) | Files from a lost partition go to another drive, each compared, with a reason for what is left out |
 | [1020](rules/1011-1020.md#rule-1020) | The rescue USB drive: made from this computer's Windows Recovery, restores without PowerShell |
+| [1022](rules/1021-1030.md#rule-1022) | Every tool about one file, folder, drive or disk image is in Explorer's menu, and only opens its page |

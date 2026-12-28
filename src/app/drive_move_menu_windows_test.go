@@ -43,7 +43,8 @@ type exShown struct {
 }
 
 // TestMoveExplorerForReal turns the menu on, asks Windows for the right-click
-// menu of real files, folders and a drive, and presses every entry.
+// menu of real files, a folder and a drive, and presses every entry. The menu
+// inside an open folder is made by its window, so it cannot be asked for here.
 func TestMoveExplorerForReal(t *testing.T) {
 	if os.Getenv("DRIVE_TOOLKIT_SPACE") == "" {
 		t.Skip("DRIVE_TOOLKIT_SPACE is not set")
@@ -56,7 +57,11 @@ func TestMoveExplorerForReal(t *testing.T) {
 	shell, user, ole := windows.NewLazySystemDLL("shell32.dll"), windows.NewLazySystemDLL("user32.dll"), windows.NewLazySystemDLL("ole32.dll")
 	ole.NewProc("OleInitialize").Call(0)
 	defer ole.NewProc("OleUninitialize").Call()
-	folder := filepath.Join(t.TempDir(), "My files & 100% more")
+	base, err := filepath.EvalSymlinks(t.TempDir()) // Explorer gives long names
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(base, "My files & 100% more")
 	if err := os.Mkdir(folder, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -80,26 +85,17 @@ func TestMoveExplorerForReal(t *testing.T) {
 		return strings.ReplaceAll(windows.UTF16ToString(text[:]), "&", "")
 	}
 	// ask gives what stands under "Drive Toolkit", and how to press it.
-	ask := func(path string, inside bool) (shown []exShown, press func(uint32) uintptr) {
+	ask := func(path string) (shown []exShown, press func(uint32) uintptr) {
 		var pidl, child, parent, menu, menu2 unsafe.Pointer
 		at, _ := windows.UTF16PtrFromString(path)
 		if code, _, _ := shell.NewProc("SHParseDisplayName").Call(uintptr(unsafe.Pointer(at)), 0, uintptr(unsafe.Pointer(&pidl)), 0, 0); code != 0 {
 			t.Fatalf("%s: %x", path, code)
 		}
-		if inside {
-			if code, _, _ := shell.NewProc("SHBindToObject").Call(0, uintptr(pidl), 0, uintptr(unsafe.Pointer(&folderID)), uintptr(unsafe.Pointer(&parent))); code != 0 {
-				t.Fatalf("%s: %x", path, code)
-			}
-			if code := (exMenuCOM{parent}).call(8, 0, uintptr(unsafe.Pointer(&menuID)), uintptr(unsafe.Pointer(&menu))); code != 0 {
-				t.Fatalf("%s: %x", path, code)
-			}
-		} else {
-			if code, _, _ := shell.NewProc("SHBindToParent").Call(uintptr(pidl), uintptr(unsafe.Pointer(&folderID)), uintptr(unsafe.Pointer(&parent)), uintptr(unsafe.Pointer(&child))); code != 0 {
-				t.Fatalf("%s: %x", path, code)
-			}
-			if code := (exMenuCOM{parent}).call(10, 0, 1, uintptr(unsafe.Pointer(&child)), uintptr(unsafe.Pointer(&menuID)), 0, uintptr(unsafe.Pointer(&menu))); code != 0 {
-				t.Fatalf("%s: %x", path, code)
-			}
+		if code, _, _ := shell.NewProc("SHBindToParent").Call(uintptr(pidl), uintptr(unsafe.Pointer(&folderID)), uintptr(unsafe.Pointer(&parent)), uintptr(unsafe.Pointer(&child))); code != 0 {
+			t.Fatalf("%s: %x", path, code)
+		}
+		if code := (exMenuCOM{parent}).call(10, 0, 1, uintptr(unsafe.Pointer(&child)), uintptr(unsafe.Pointer(&menuID)), 0, uintptr(unsafe.Pointer(&menu))); code != 0 {
+			t.Fatalf("%s: %x", path, code)
 		}
 		com := exMenuCOM{menu}
 		popup, _, _ := user.NewProc("CreatePopupMenu").Call()
@@ -154,20 +150,18 @@ func TestMoveExplorerForReal(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		path   string
-		inside bool
-		want   []exEntry
+		path string
+		want []exEntry
 	}{
-		{filepath.Join(folder, "a b.txt"), false, exOfFile},
-		{folder, false, exOfFolder},
-		{folder, true, exOfInside},
-		{`C:\`, false, exOfDrive},
-		{filepath.Join(folder, "Setup.iso"), false, exOfImage},
-		{filepath.Join(folder, "Old.vhd"), false, exOfImage},
-		{filepath.Join(folder, "PC.vhdx"), false, exOfBackup},
+		{filepath.Join(folder, "a b.txt"), exOfFile},
+		{folder, exOfFolder},
+		{`C:\`, exOfDrive},
+		{filepath.Join(folder, "Setup.iso"), exOfImage},
+		{filepath.Join(folder, "Old.vhd"), exOfImage},
+		{filepath.Join(folder, "PC.vhdx"), exOfBackup},
 	} {
-		shown, press := ask(c.path, c.inside)
-		t.Logf("%s (inside %v): %+v", c.path, c.inside, shown)
+		shown, press := ask(c.path)
+		t.Logf("%s: %+v", c.path, shown)
 		if len(shown) != len(c.want) {
 			t.Errorf("%s: %d entries, not %d", c.path, len(shown), len(c.want))
 			continue

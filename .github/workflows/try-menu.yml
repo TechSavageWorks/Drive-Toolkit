@@ -39,15 +39,13 @@ jobs:
           $null=mkdir C:\Example\Photos -Force; Set-Content C:\Example\Setup.iso x; Set-Content C:\Example\Letter.txt x
           $null=mkdir shots -Force
           function Shot($n){$b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\shots\$n.png")}
-          foreach($p in 'C:\Example\Photos','C:\Example\Setup.iso','C:\'){
+          foreach($p in 'C:\Example\Photos','C:\Example\Setup.iso','C:\','inside'){
             $n=($p -replace '\W','_')
-            if($p -eq 'C:\'){Start-Process explorer.exe 'shell:MyComputerFolder'}else{Start-Process explorer.exe "/select,`"$p`""}
+            if($p -eq 'C:\'){Start-Process explorer.exe 'shell:MyComputerFolder'}elseif($p -eq 'inside'){Start-Process explorer.exe 'C:\Example\Photos'}else{Start-Process explorer.exe "/select,`"$p`""}
             Start-Sleep 6
             if($p -eq 'C:\'){[Windows.Forms.SendKeys]::SendWait('{HOME}');[Windows.Forms.SendKeys]::SendWait(' ')}
-            [Windows.Forms.SendKeys]::SendWait('+{F10}'); Start-Sleep 2; Shot "$n-1"
-            [Windows.Forms.SendKeys]::SendWait('d'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Start-Sleep 2; Shot "$n-2"
+            [Windows.Forms.SendKeys]::SendWait('+{F10}'); Start-Sleep 2
+            [Windows.Forms.SendKeys]::SendWait('d'); Start-Sleep 1; Shot "$n-1"; [Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Start-Sleep 2; Shot "$n-2"
             [Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}{ESC}'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('%{F4}'); Start-Sleep 1
           }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: menu-shots, path: shots}
+          Get-ChildItem shots -Filter *.png|ForEach-Object{'PICTURE '+$_.BaseName+' '+[Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))}
