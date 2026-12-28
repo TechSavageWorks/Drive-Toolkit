@@ -1,0 +1,60 @@
+name: Try the menu
+on:
+  push:
+    branches: ['claude/project-thread-cj2md8']
+permissions:
+  contents: read
+concurrency:
+  group: try-menu
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: true}
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.20.14', cache-dependency-path: shared/go.sum}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
+          python .\scripts\build_drive_toolkit.py --tests
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - name: Picture
+        if: always()
+        shell: powershell
+        run: |
+          $env:DRIVE_TOOLKIT_SPACE='1'; $env:DRIVE_TOOLKIT_MENU_KEEP='1'
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $exe=(Resolve-Path .\build\Drive-Toolkit.exe).Path
+          # The same entries, for the real program
+          & .\build\drive-toolkit.test.exe '-test.run=TestMoveMenuKeepForPicture' '-test.v'
+          $null=mkdir C:\Example\Photos -Force; Set-Content C:\Example\Setup.iso x; Set-Content C:\Example\Letter.txt x
+          $null=mkdir shots -Force
+          function Shot($n){$b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\shots\$n.png")}
+          Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+          Add-Type 'using System;using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,int x,int y,int d,IntPtr e);}'
+          # The full menu at once, as under Show more options
+          $null=New-Item 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32' -Force -Value ''
+          $k='HKCU:\Software\Classes\Directory\Background\shell\WithSingle'; $null=New-Item "$k\command" -Force -Value 'cmd.exe'; $null=New-ItemProperty $k MUIVerb -Value 'With the value'; $null=New-ItemProperty $k MultiSelectModel -Value 'Single'
+          Stop-Process -Name explorer -Force; Start-Sleep 5
+          foreach($c in @('drive','shell:MyComputerFolder',0,0,'C:'),@('folder','C:\Example',0,0,'Photos'),@('iso','C:\Example',0,0,'Setup'),@('inside','C:\Example\Photos',420,480,'')){
+            Start-Process explorer.exe $c[1]; Start-Sleep 7
+            $root=[Windows.Automation.AutomationElement]::RootElement
+            $x=$c[2];$y=$c[3]
+            if($c[4]){
+              $kind=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)
+              foreach($w in $root.FindAll('Children',[Windows.Automation.Condition]::TrueCondition)){ if($w.Current.ClassName -ne 'CabinetWClass'){continue}
+                foreach($i in $w.FindAll('Descendants',$kind)){ if($i.Current.Name -like "*$($c[4])*"){$r=$i.Current.BoundingRectangle;$x=[int]($r.X+30);$y=[int]($r.Y+$r.Height/2)} } }
+            }
+            "$($c[0]) at $x,$y"
+            $null=[M]::SetCursorPos($x,$y); Start-Sleep -m 300; [M]::mouse_event(8,0,0,0,0); [M]::mouse_event(16,0,0,0,0); Start-Sleep 3
+            $named=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,'Drive Toolkit')
+            foreach($m in $root.FindAll('Children',[Windows.Automation.Condition]::TrueCondition)){ if($m.Current.ClassName -ne '#32768'){continue}
+              $i=$m.FindFirst('Descendants',$named); if($i){$r=$i.Current.BoundingRectangle; $null=[M]::SetCursorPos([int]($r.X+50),[int]($r.Y+8)); Start-Sleep 1; $null=[M]::SetCursorPos([int]($r.X+52),[int]($r.Y+9)); [M]::mouse_event(2,0,0,0,0); [M]::mouse_event(4,0,0,0,0)} }
+            Start-Sleep 2; Shot $c[0]
+            [Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}{ESC}'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('%{F4}'); Start-Sleep 1
+          }
+          Get-ChildItem shots -Filter *.png|ForEach-Object{'PICTURE '+$_.BaseName+' '+[Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))}

@@ -36,6 +36,7 @@ const (
 	exKeyBegin  = "DriveToolkit."
 	exMenuKey   = exKeyBegin + "Menu"
 	exMadeValue = "Made" // which entries a version wrote
+	exInside    = "%V" // the path of the open folder itself
 	exHandFresh = 30 * time.Second
 )
 
@@ -99,7 +100,7 @@ var exMenus = []struct {
 }{
 	{"*", "%1", exOfFile},
 	{"Directory", "%1", exOfFolder},
-	{`Directory\Background`, "%V", exOfInside},
+	{`Directory\Background`, exInside, exOfInside},
 	{"Drive", "%1", exOfDrive},
 	{`SystemFileAssociations\.iso`, "%1", exOfImage},
 	{`SystemFileAssociations\.vhd`, "%1", exOfImage},
@@ -127,12 +128,20 @@ func exValues(program string) (all []exValue, made string) {
 	icon := `"` + program + `",0`
 	for _, m := range exMenus {
 		top := m.Of + `\shell\` + exMenuKey
+		// In the empty space of a folder nothing is selected, and Explorer
+		// leaves out what wants exactly one thing.
+		single := func(key string) {
+			if m.Path != exInside {
+				all = append(all, exValue{Key: key, Name: "MultiSelectModel", Text: "Single"})
+			}
+		}
 		all = append(all, exValue{Key: top, Name: "MUIVerb", Text: mvAppName}, exValue{Key: top, Name: "Icon", Text: icon},
-			exValue{Key: top, Name: "MultiSelectModel", Text: "Single"},
 			exValue{Key: top, Name: "SubCommands"}) // empty: they stand below this key
+		single(top)
 		for i, e := range m.Entries {
 			at := fmt.Sprintf(`%s\shell\%02d%s`, top, i+1, strings.TrimLeft(e.Arg, "-")) // Explorer sorts by it
-			all = append(all, exValue{Key: at, Name: "MUIVerb", Text: e.Name}, exValue{Key: at, Name: "MultiSelectModel", Text: "Single"})
+			all = append(all, exValue{Key: at, Name: "MUIVerb", Text: e.Name})
+			single(at)
 			if exPages[e.Arg].Admin {
 				all = append(all, exValue{Key: at, Name: "HasLUAShield"})
 			}
