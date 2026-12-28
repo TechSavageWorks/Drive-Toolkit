@@ -40,7 +40,7 @@ jobs:
           $null=New-Item 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32' -Force -Value ''
           $k='HKCU:\Software\Classes\Directory\Background\shell\WithSingle'; $null=New-Item "$k\command" -Force -Value 'cmd.exe'; $null=New-ItemProperty $k MUIVerb -Value 'With the value'; $null=New-ItemProperty $k MultiSelectModel -Value 'Single'
           Stop-Process -Name explorer -Force; Start-Sleep 5
-          foreach($c in @('drive','shell:MyComputerFolder',0,0,'C:'),@('folder','C:\Example',0,0,'Photos'),@('iso','C:\Example',0,0,'Setup'),@('inside','C:\Example\Photos',420,480,'')){
+          foreach($c in @('drive','shell:MyComputerFolder',0,0,'C:'),@('inside','C:\Example\Photos',420,480,'')){
             Start-Process explorer.exe $c[1]; Start-Sleep 7
             $root=[Windows.Automation.AutomationElement]::RootElement
             $x=$c[2];$y=$c[3]
@@ -51,10 +51,10 @@ jobs:
             }
             "$($c[0]) at $x,$y"
             $null=[M]::SetCursorPos($x,$y); Start-Sleep -m 300; [M]::mouse_event(8,0,0,0,0); [M]::mouse_event(16,0,0,0,0); Start-Sleep 3
-            $named=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,'Drive Toolkit')
-            foreach($m in $root.FindAll('Children',[Windows.Automation.Condition]::TrueCondition)){ if($m.Current.ClassName -ne '#32768'){continue}
-              $i=$m.FindFirst('Descendants',$named); if($i){$r=$i.Current.BoundingRectangle; $null=[M]::SetCursorPos([int]($r.X+50),[int]($r.Y+8)); Start-Sleep 1; $null=[M]::SetCursorPos([int]($r.X+52),[int]($r.Y+9)); [M]::mouse_event(2,0,0,0,0); [M]::mouse_event(4,0,0,0,0)} }
-            Start-Sleep 2; Shot $c[0]
+            [Windows.Forms.SendKeys]::SendWait('d'); Start-Sleep 2; Shot $c[0]
+            [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 10; Shot "$($c[0])-opened"
+            Get-CimInstance Win32_Process -Filter "Name='Drive-Toolkit.exe'"|ForEach-Object{"STARTED $($_.CommandLine)"}
+            Stop-Process -Name Drive-Toolkit -Force -ErrorAction SilentlyContinue; Start-Sleep 2
             [Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}{ESC}'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('%{F4}'); Start-Sleep 1
           }
           Get-ChildItem shots -Filter *.png|ForEach-Object{'PICTURE '+$_.BaseName+' '+[Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))}

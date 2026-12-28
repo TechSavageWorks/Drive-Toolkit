@@ -36,7 +36,7 @@ const (
 	exKeyBegin  = "DriveToolkit."
 	exMenuKey   = exKeyBegin + "Menu"
 	exMadeValue = "Made" // which entries a version wrote
-	exInside    = "%V" // the path of the open folder itself
+	exInside    = "%V"   // the path of the open folder itself
 	exHandFresh = 30 * time.Second
 )
 
