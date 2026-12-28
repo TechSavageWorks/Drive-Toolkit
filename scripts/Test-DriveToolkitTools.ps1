@@ -90,6 +90,8 @@ public static class LabStream {
     # A fault here does not keep the backups below from being checked.
     $failed = @()
     try { Invoke-Test 'TestMoveImagesForReal' } catch { $failed += $_ }
+    # ISO files made from folders, opened, and copied again like discs.
+    try { Invoke-Test 'TestMoveISOForReal' } catch { $failed += $_ }
 
     # Whole drives backed up, opened and restored: one like a drive with
     # Windows, one with the old kind of partition table.

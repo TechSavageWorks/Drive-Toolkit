@@ -22,6 +22,7 @@ type mvFakeEngine struct {
 	gone    []bool // Leave: true for a restart
 	image   string // what is picked
 	images  []imImage
+	discs   []dscDisc
 	created *imNew
 
 	speed   sdStatus

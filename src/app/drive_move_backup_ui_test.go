@@ -78,6 +78,11 @@ func (e *mvFakeEngine) ImageCreate(n imNew) (imImage, error) {
 	e.with(func() { e.created, e.images = &n, append(e.images, i) })
 	return i, nil
 }
+func (e *mvFakeEngine) Discs() ([]dscDisc, error) { return e.discs, nil }
+func (e *evEngine) Discs() ([]dscDisc, error) {
+	e.did("look for discs")
+	return []dscDisc{{Letter: "E", Label: "SETUP", Bytes: 5 * growGiB}, {Letter: "F", Why: "There is no disc in this drive, or it cannot be read"}}, nil
+}
 
 func (e *evEngine) Backup(a bkAsk) error {
 	e.did("backup")

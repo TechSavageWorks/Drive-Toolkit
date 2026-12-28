@@ -724,6 +724,8 @@ const (
 	bkRestore
 	bkVerify
 	bkStick // make a rescue USB drive
+	bkFolderISO
+	bkDiscISO
 )
 
 type bkAsk struct {
@@ -731,6 +733,8 @@ type bkAsk struct {
 	File  string
 	Disk  mvDisk // the drive to back up, or to erase
 	Check bool   // read the whole backup before the drive is erased
+	From  string // what an ISO file is made of: a folder, or the letter of a disc drive
+	Label string // the disc name of an ISO file
 }
 
 type bkStatus struct {
@@ -764,6 +768,10 @@ func (s bkStatus) names() []string {
 		return []string{"Read the whole backup and compare it"}
 	case bkStick:
 		return []string{"Check the USB drive", "Prepare a copy of Windows Recovery", "Erase the USB drive and copy to it", "Read the USB drive and compare it"}
+	case bkFolderISO:
+		return []string{"Look at the folder", "Write the ISO file", "Compare every file with the original"}
+	case bkDiscISO:
+		return []string{"Look at the disc", "Copy the disc", "Read the ISO file and compare it"}
 	}
 	return []string{"Check the drive and the place for the backup", "Take a snapshot of the drive", "Write the backup", "Read the backup and compare it"}
 }

@@ -67,6 +67,8 @@ type bkScreen struct {
 	title   *ui.TextField
 	size    *ui.TextField
 	label   *ui.TextField
+
+	iso dscForm
 }
 
 func (s *mvScreen) initBackup() {
@@ -76,6 +78,7 @@ func (s *mvScreen) initBackup() {
 	h.title = ui.NewTextField("Name of the file", func(string) { s.render() })
 	h.size = ui.NewTextField("Size in GB", func(string) { s.render() })
 	h.label = ui.NewTextField("Name of the drive", func(string) { s.render() })
+	s.initISO()
 }
 
 // openBackup is what the page needs when it is opened. No drive is read.
@@ -93,7 +96,7 @@ func (s *mvScreen) openBackup() {
 func (s *mvScreen) backupPage() (page, foot []ui.Widget) {
 	h := &s.backup
 	views := flSeg([]string{"Back up a drive", "Restore a backup", "Disk images", "Rescue USB drive"}, h.view, func(i int) {
-		h.view, h.making, h.agreed, s.say = i, false, false, ""
+		h.view, h.making, h.iso.open, h.agreed, s.say = i, false, false, false, ""
 		s.openBackup()
 		s.render()
 	})
@@ -103,6 +106,10 @@ func (s *mvScreen) backupPage() (page, foot []ui.Widget) {
 	}
 	var kids []ui.Widget
 	switch {
+	case h.st.iso() && (h.st.Running || h.ended):
+		kids, foot = s.backupProgress()
+	case h.view == bkViewImages && h.iso.open:
+		kids, foot = s.dscPage()
 	case h.view == bkViewImages && h.making:
 		kids, foot = s.newImage()
 	case h.view == bkViewImages:
@@ -390,7 +397,7 @@ func (s *mvScreen) startBackup(ask bkAsk) {
 
 func (st bkStatus) title() string {
 	name := vmNonEmpty(st.Disk, "the drive")
-	return [...]string{"Backing up " + name, "Restoring to " + name, "Checking " + filepath.Base(st.File), "Making a rescue drive on " + name}[st.Do]
+	return [...]string{"Backing up " + name, "Restoring to " + name, "Checking " + filepath.Base(st.File), "Making a rescue drive on " + name, "Making " + filepath.Base(st.File), "Making " + filepath.Base(st.File)}[st.Do]
 }
 
 func (s *mvScreen) backupNow(st bkStatus) {
@@ -402,7 +409,7 @@ func (s *mvScreen) backupNow(st bkStatus) {
 		if s.say == "Stopping…" {
 			s.say = ""
 		}
-		s.ends(mvTabBackup, [...]string{"The backup", "The restore", "The check of a backup", "The rescue drive"}[st.Do], st.Error, st.Canceled)
+		s.ends(mvTabBackup, [...]string{"The backup", "The restore", "The check of a backup", "The rescue drive", "The ISO file", "The ISO file"}[st.Do], st.Error, st.Canceled)
 		if (st.Do == bkRestore || st.Do == bkStick) && st.Erased {
 			h.stick, h.agreed = -1, false
 			s.space.volumes, s.space.kept = nil, nil
@@ -415,7 +422,7 @@ func (s *mvScreen) backupNow(st bkStatus) {
 		s.stripNumbers()
 		return
 	}
-	if h.view == bkViewImages {
+	if h.view == bkViewImages && !st.iso() {
 		return
 	}
 	if was.Step != st.Step || was.Total != st.Total || len(was.Notes) != len(st.Notes) || h.bar == nil {
@@ -439,14 +446,17 @@ func (st bkStatus) words() string {
 	if all == 0 {
 		return ""
 	}
-	what := ""
+	what, size := "", vmFormatBytes
+	if st.iso() {
+		size = spSize // it can be small
+	}
 	switch {
 	case st.Do == bkVerify || st.Do == bkRestore && st.Step == bkInLook:
-		what = "Read " + vmFormatBytes(st.Checked) + " of " + vmFormatBytes(st.Total)
+		what = "Read " + size(st.Checked) + " of " + size(st.Total)
 	case st.Checked > 0:
-		what = "Reading it back: " + vmFormatBytes(st.Checked) + " of " + vmFormatBytes(st.Total)
+		what = "Reading it back: " + size(st.Checked) + " of " + size(st.Total)
 	default:
-		what = "Written " + vmFormatBytes(st.Copied) + " of " + vmFormatBytes(st.Total)
+		what = "Written " + size(st.Copied) + " of " + size(st.Total)
 	}
 	if st.Rate > 0 && all > done {
 		what += "  ·  " + spSize(int64(st.Rate)) + "/s  ·  about " + mvTimeLeft(float64(all-done)/st.Rate) + " left"
@@ -494,6 +504,10 @@ func (s *mvScreen) backupProgress() (page, foot []ui.Widget) {
 		hint = "You can keep using this computer. Leave the drive and the backup connected."
 	} else if st.Do == bkVerify {
 		hint = "You can keep using this computer."
+	} else if st.Do == bkFolderISO {
+		hint = "You can keep using this computer. The files in the folder cannot be changed until this is finished."
+	} else if st.Do == bkDiscISO {
+		hint = "You can keep using this computer. Leave the disc in the drive."
 	} else if st.Do == bkStick {
 		hint = "You can keep using this computer. Preparing Windows Recovery takes some minutes. Cancel waits until that step is finished."
 	}
@@ -522,12 +536,14 @@ func (s *mvScreen) backupEnd() (page, foot []ui.Widget) {
 		case bkBackup:
 			title = "The backup is finished and was read back without a difference."
 			text = fmt.Sprintf("%s takes %s. It opens like a drive when you double-click it, for reading only.", st.File, vmFormatBytes(st.Size))
-			foot = append(foot, ui.SecondaryButton("Show the file", "", func() {
-				if err := s.eng.Show(st.File); err != nil {
-					s.tell(err.Error(), ui.ToneBad)
-					s.render()
-				}
-			}))
+			foot = append(foot, s.showMade(st.File))
+		case bkFolderISO, bkDiscISO:
+			title = "The ISO file is finished. Every file in it is the same as in the folder."
+			if st.Do == bkDiscISO {
+				title = "The ISO file is finished. It was read back and is the same as the disc."
+			}
+			text = fmt.Sprintf("%s takes %s. It opens like a disc when you double-click it.", st.File, spSize(st.Size))
+			foot = append(foot, s.showMade(st.File))
 		case bkRestore:
 			title, text = "The backup is on "+vmNonEmpty(st.Disk, "the drive")+". All of it was read back and compared.", st.Held
 			if s.shell.Rescue && text == "" {
@@ -554,6 +570,8 @@ func (s *mvScreen) backupEnd() (page, foot []ui.Widget) {
 			after = "The drive was not changed."
 		case st.Do == bkStick && st.Erased:
 			after = "The USB drive was erased, but is not finished. Make the rescue drive again."
+		case st.iso():
+			after = "Nothing was changed, and no unfinished file is left."
 		case st.Do == bkStick:
 			after = "The USB drive was not changed."
 		}
@@ -570,6 +588,16 @@ func (s *mvScreen) backupEnd() (page, foot []ui.Widget) {
 		page = append(page, mvText("Log: "+st.Log, 12, ui.WeightNormal, ui.ToneMuted))
 	}
 	return page, append(foot, ui.PrimaryButton(mvIf(st.Done, "Done")+mvIf(!st.Done, "Back"), away))
+}
+
+// showMade shows a finished file in Explorer.
+func (s *mvScreen) showMade(file string) ui.Widget {
+	return ui.SecondaryButton("Show the file", "", func() {
+		if err := s.eng.Show(file); err != nil {
+			s.tell(err.Error(), ui.ToneBad)
+			s.render()
+		}
+	})
 }
 
 func (s *mvScreen) listImages() {
@@ -688,10 +716,19 @@ func (s *mvScreen) imagesPage() (page, foot []ui.Widget) {
 		s.freeLetters()
 		s.render()
 	})
+	iso := ui.SecondaryButton("New ISO file…", "", func() {
+		h.iso.open, h.news, s.say = true, "", ""
+		if h.iso.disc {
+			s.lookDiscs()
+		}
+		s.render()
+	})
+	iso.Tooltip = "Makes an ISO file from a folder, a CD, a DVD or a Blu-ray disc"
 	open := ui.PrimaryButton("Open a disk image…", s.openImage)
+	s.hold(iso)
 	s.hold(fresh)
 	s.hold(open)
-	return page, []ui.Widget{change, fresh, open}
+	return page, []ui.Widget{change, iso, fresh, open}
 }
 
 // freeLetters finds a letter for a new image; Windows knows them by itself.

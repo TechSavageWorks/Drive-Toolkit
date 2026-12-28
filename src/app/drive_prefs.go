@@ -237,6 +237,8 @@ func (s *mvScreen) mayClose(refusal string) bool {
 		} else if st.Do == bkRestore {
 			title = "Stop the restore and close?"
 			text = "A backup is still being restored. " + mvIf(st.Erased, "The drive cannot be used yet. To finish it, restore the same backup to it again: what is already written is kept.") + mvIf(!st.Erased, "The drive has not been changed yet.")
+		} else if st.iso() {
+			title, text = "Stop making the ISO file and close?", "The unfinished ISO file is removed. Nothing else is changed."
 		} else if st.Do == bkStick {
 			title = "Stop making the rescue drive and close?"
 			text = mvIf(st.Erased, "The USB drive is already erased and cannot be used until you make the rescue drive again.") + mvIf(!st.Erased, "The USB drive has not been changed yet.")

@@ -131,6 +131,8 @@ type mvEngine interface {
 	ImageClose(imImage) error
 	ImageShow(letter string) error
 	ImageCreate(imNew) (imImage, error)
+	// Discs looks into the disc drives (rule 1021). Backup makes the ISO file.
+	Discs() ([]dscDisc, error)
 
 	// The health history (rule 1007). Nothing here asks a drive; Look adds to
 	// it. SetHealthWatch turns the check in the background (rule 1008) on,
