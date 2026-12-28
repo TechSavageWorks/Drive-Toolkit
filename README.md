@@ -206,6 +206,10 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Disk images</b></summary><br><img src="docs/images/disk-images.png" width="900" alt="An ISO file and a VHDX file open as drives, each with buttons to show its files and close it"></details>
 
+<details><summary><b>An ISO file from a folder</b></summary><br><img src="docs/images/iso-from-folder.png" width="900" alt="The folder that goes into the ISO file, where to save it, and the names of the file and the disc"></details>
+
+<details><summary><b>An ISO file from a disc</b></summary><br><img src="docs/images/iso-from-disc.png" width="900" alt="The disc drives of the computer with one picked, and where to save the ISO file"></details>
+
 <details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look, the entries for Explorer and the update page"></details>
 
 ## Download
