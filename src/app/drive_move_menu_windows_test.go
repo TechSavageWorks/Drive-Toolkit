@@ -193,11 +193,3 @@ func TestMoveExplorerForReal(t *testing.T) {
 		t.Error("the menu is still there")
 	}
 }
-
-func TestMoveMenuKeepForPicture(t *testing.T) {
-	if os.Getenv("DRIVE_TOOLKIT_MENU_KEEP") != "" {
-		here, _ := os.Executable()
-		t.Log(exWrite(exClasses, filepath.Join(filepath.Dir(here), "Drive-Toolkit.exe")))
-		exTell()
-	}
-}
