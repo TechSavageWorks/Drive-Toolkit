@@ -209,7 +209,7 @@ These are drawn by the app's own window on Windows, with example drives.
 
 ## Download
 
-**⬇️ [Get the latest release](https://github.com/TechSavageWorks/Drive-Toolkit/releases/latest)** · [All releases](https://github.com/TechSavageWorks/Drive-Toolkit/releases) · [Releases before 0.8.17](https://github.com/TechSavageWorks/Server-Inventory-Configuration-Manager/releases?q=drive-toolkit&expanded=true)
+**⬇️ [Get the latest release](https://github.com/TechSavageWorks/Drive-Toolkit/releases/latest)** · [All releases](https://github.com/TechSavageWorks/Drive-Toolkit/releases)
 
 | File | What it is |
 | --- | --- |
