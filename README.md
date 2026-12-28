@@ -47,7 +47,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 <tr>
 <td width="33%" valign="top"><h3>🗄️ Back up a drive</h3>Saves a whole drive in one file while you keep working.</td>
 <td width="33%" valign="top"><h3>♻️ Restore</h3>Puts a backup back on a drive, or lets you copy single files out of it.</td>
-<td width="33%" valign="top"><h3>💿 Disk images</h3>Opens ISO, VHD and VHDX files as drives, and makes new ones.</td>
+<td width="33%" valign="top"><h3>💿 Disk images</h3>Opens ISO, VHD and VHDX files as drives, and makes new ones, also ISO files from a folder or a disc.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><h3>🛟 Lost partitions</h3>Finds deleted partitions and copies their files to another drive.</td>
@@ -121,6 +121,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **A restored Windows** is prepared to start from an NVMe or a SATA drive. While the drive it came from is still connected, the restored one stays offline, because Windows cannot use both.
 - **Rescue USB drive:** starts a computer whose Windows no longer starts, finds your backups on the connected drives and restores one. It is made from this computer's own Windows Recovery. The computer needs UEFI, and the backup must be on a drive that is not locked by BitLocker.
 - **Disk images:** open an ISO, VHD or VHDX file as a drive, for reading only unless you tick **Allow changes**. Make an empty VHDX or VHD file that works like a drive of its own.
+- **ISO files:** **New ISO file…** under **Disk images** puts a folder into an ISO file, or copies a CD, DVD or Blu-ray disc into one. Every file, or the whole disc, is compared afterwards. Music CDs and copy-protected discs cannot be copied, and an ISO file made from a folder does not start a computer.
 - **Not protected by BitLocker:** a backup can be read by anyone who has the file, also when the drive uses BitLocker.
 
 ### Organize
@@ -136,7 +137,7 @@ For anyone whose Windows drive is too small, or whose partitions are in the wron
 - **Find empty folders** and remove them.
 - **A list first, an undo after.** You see every change before it happens, and what is left alone and why.
 - **Protected:** folders of Windows, folders of programs (these only move with a link), and files that are kept online.
-- **In Explorer's right-click menu,** when you turn it on in **Settings**: **What uses this?**, **Show what fills this folder** and **Organize this folder**.
+- **In Explorer's right-click menu,** when you turn it on in **Settings**: a menu **Drive Toolkit** on files, folders, drives and disk images, with the tools that fit.
 - **Favorites and saved filters** for folders and files you come back to.
 
 ## Screenshots
@@ -205,6 +206,12 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>Disk images</b></summary><br><img src="docs/images/disk-images.png" width="900" alt="An ISO file and a VHDX file open as drives, each with buttons to show its files and close it"></details>
 
+<details><summary><b>An ISO file from a folder</b></summary><br><img src="docs/images/iso-from-folder.png" width="900" alt="The folder that goes into the ISO file, where to save it, and the names of the file and the disc"></details>
+
+<details><summary><b>An ISO file from a disc</b></summary><br><img src="docs/images/iso-from-disc.png" width="900" alt="The disc drives of the computer with one picked, and where to save the ISO file"></details>
+
+<details><summary><b>Explorer's right-click menu</b></summary><br><img src="docs/images/explorer-menu.png" width="782" alt="The menu Drive Toolkit on drive C: in Explorer, with entries to show what fills it, clean up, check its health, test its speed, back it up and change its partitions"></details>
+
 <details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look, the entries for Explorer and the update page"></details>
 
 ## Download
@@ -267,7 +274,17 @@ These are drawn by the app's own window on Windows, with example drives.
 - **Keep a second copy of a folder:** on **Organize**, open **Copy and sync folders**, choose both folders, look at the list and press **Copy**. Press **Save this pair** to have both at hand next time.
 - **Sort by your own rules:** open **Sort into folders**, choose **My rules** and press **Add a rule**. Type words such as `*.pdf invoice` and a folder such as `Invoices`. The first rule that fits a file decides.
 - **Rename from a list:** make two columns in Excel, the name now and the new name, and save it as CSV. Under **Rename files and folders**, add **Names from a list**.
-- **Open it from Explorer:** in **Settings**, tick **Show Drive Toolkit when I right-click files, folders and drives**. On Windows 11 the entries are under **Show more options**. Take the tick off before you delete the program.
+- **Open it from Explorer:** in **Settings**, tick **Show Drive Toolkit when I right-click files, folders and drives**. On Windows 11 the menu **Drive Toolkit** is under **Show more options**. Take the tick off before you delete the program.
+
+  | Right-click | What the menu offers |
+  | --- | --- |
+  | A file | What uses this?, Create a link to it |
+  | A folder | Show what fills this folder, Organize, Copy or sync, Rename files, Find duplicates, Make an ISO file, Move to another place, What uses this?, Create a link to it |
+  | The empty space in an open folder | Show what fills this folder, Organize, Copy or sync, Rename files, Find duplicates, Make an ISO file |
+  | A drive | Show what fills this drive, Clean up, Check its health, Test its speed, Back up, Change its partitions |
+  | An ISO, VHD or VHDX file | Open as a drive (for reading only), and for VHDX also Restore or check this backup |
+
+  An entry only opens the right page with what you clicked. Entries with a shield need administrator rights, so Windows asks for your permission first.
 - **Get rid of duplicates:** press **Set aside**, check that you miss nothing, then delete the folder **Duplicates set aside** in Explorer. That frees the room.
 - **Take a change back:** press **Undo** at the top of **Organize**. Undoing again takes back the change before it.
 

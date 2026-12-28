@@ -173,7 +173,7 @@ func (s *mvScreen) showWork(tab int) {
 		s.speed.view = sdViewOf[s.speed.st.Result.Ask.at()]
 	}
 	if h := &s.backup; tab == mvTabBackup {
-		if h.view = bkViewSave; h.doing != "" {
+		if h.view = bkViewSave; h.doing != "" || h.st.iso() && (h.st.Running || h.ended) {
 			h.view = bkViewImages
 		}
 	}

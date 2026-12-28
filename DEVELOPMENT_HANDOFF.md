@@ -10,6 +10,8 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 ## Latest release
 
+**0.9.3** makes ISO files (rule 1021) and has one menu with every fitting tool in Explorer (rule 1022), pull requests 16 and 17. Its program passed the window tests, the checks on virtual disks, every button, and in a VM a whole Windows backed up and restored and a start from a rescue drive (runs 52388000858, 52388000928 and 52388001018, commit 7cb7116). Not tested: a real disc drive, and Windows' permission question from an entry of the menu.
+
 **0.9.2** is 0.9.1 with example names in the comments of the shared code; nothing works differently. The record below is of 0.9.1.
 
 **0.9.1**, 2026-12-27, tag `v0.9.1` on commit `d2eaad5`. SHA-256 of `Drive-Toolkit.exe`: `a5d984654a944dcfaec521ed1b7d0049930e55146cfcf3e7f880534bb4add97b`.
@@ -53,6 +55,7 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 - UEFI and GPT system drives only. Moving Windows was done once on a real computer; moving partitions is tested on virtual disks only.
 - Backups: only drives with 512-byte sectors, and the restored drive must hold the partitions at their old size.
+- ISO files: copying a disc was tested with opened ISO files, never with a real CD, DVD or Blu-ray drive. The refusals of music CDs, copy-protected discs and discs with several sessions follow Windows' documents and were never seen on a real disc. ISO files from folders do not start a computer.
 - The rescue drive starts only computers with UEFI and sees neither BitLocker drives nor network folders. It was never started on a real computer, only in a virtual machine.
 - A power cut while Windows shrinks a partition is not tested.
 - Starting from a drive that was copied in a USB enclosure and then put inside is not covered by an automatic test.

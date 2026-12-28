@@ -70,6 +70,10 @@ func (m *mvWindows) Backup(ask bkAsk) error {
 			title, do = "Check a backup%.0s: %s", m.verify
 		} else if ask.Do == bkStick {
 			title, do = "Make a rescue drive on %s%.0s", m.makeRescue
+		} else if ask.Do == bkFolderISO {
+			title, do = "Make an ISO file from a folder%.0s: %s", m.makeFolderISO
+		} else if ask.Do == bkDiscISO {
+			title, do = "Make an ISO file from a disc%.0s: %s", m.makeDiscISO
 		}
 		log, end := m.openLog(&j.mvJob, title, mvDriveName(ask.Disk), ask.File)
 		defer rsKeepLog(j) // once the log is complete

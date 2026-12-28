@@ -120,6 +120,11 @@ func (s *mvScreen) healthPage() []ui.Widget {
 				card.Children = append(card.Children, ui.HBox(12, line, ui.NewLinkButton("Show history", func() { s.speed.hh.key = key; s.pickView(sdViewHistory) })))
 			}
 		}
+		if s.mark(d, card); s.aimed == d.Number+1 {
+			card.StyleFn = func(x *ui.Ctx) ui.Style {
+				return ui.Style{Background: x.Theme.Surface, Border: x.Theme.Primary, BorderW: 2, Radius: 8, Padding: ui.Uniform(14)}
+			}
+		}
 		page = append(page, card)
 	}
 	return page
