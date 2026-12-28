@@ -210,6 +210,8 @@ These are drawn by the app's own window on Windows, with example drives.
 
 <details><summary><b>An ISO file from a disc</b></summary><br><img src="docs/images/iso-from-disc.png" width="900" alt="The disc drives of the computer with one picked, and where to save the ISO file"></details>
 
+<details><summary><b>Explorer's right-click menu</b></summary><br><img src="docs/images/explorer-menu.png" width="782" alt="The menu Drive Toolkit on drive C: in Explorer, with entries to show what fills it, clean up, check its health, test its speed, back it up and change its partitions"></details>
+
 <details><summary><b>Settings and updates</b></summary><br><img src="docs/images/settings.png" width="900" alt="Settings with the look, the entries for Explorer and the update page"></details>
 
 ## Download

@@ -56,6 +56,9 @@ func TestMoveExplorerMenus(t *testing.T) {
 		if !strings.Contains(v.Key, `\shell\`+exMenuKey) {
 			t.Error("not our own key:", v.Key)
 		}
+		if strings.HasPrefix(v.Key, `Directory\Background`) && v.Name == "MultiSelectModel" {
+			t.Error("Explorer does not show it where nothing is selected:", v.Key)
+		}
 		if strings.HasSuffix(v.Key, `\command`) {
 			commands++
 		}
