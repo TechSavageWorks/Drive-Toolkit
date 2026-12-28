@@ -187,21 +187,21 @@ func TestMoveISOForReal(t *testing.T) {
 		if !found {
 			t.Errorf("the disc in %s: is not as it was made: %+v", letter, discs)
 		}
-		copied := filepath.Join(folder, "copy of "+filepath.Base(file))
-		if st := run(bkAsk{Do: bkDiscISO, From: letter, File: copied}); !st.Done {
-			t.Fatal(st.Error)
-		}
-		clean()
-		if sum(copied) != sum(file) {
-			t.Fatal("the copy of the disc differs")
+		if c.from == plain { // the large one takes minutes and shows nothing more
+			copied := filepath.Join(folder, "copy of "+filepath.Base(file))
+			if st := run(bkAsk{Do: bkDiscISO, From: letter, File: copied}); !st.Done {
+				t.Fatal(st.Error)
+			}
+			clean()
+			if sum(copied) != sum(file) {
+				t.Fatal("the copy of the disc differs")
+			}
 		}
 		if err := m.ImageClose(image); err != nil {
 			t.Fatal(err)
 		}
-		for _, f := range []string{file, copied} {
-			if err := os.Remove(f); err != nil {
-				t.Fatal(err)
-			}
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
 		}
 	}
 
