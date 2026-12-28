@@ -160,6 +160,15 @@ func bkHolds(d mvDisk) int64 {
 	return n
 }
 
+// pickSource picks the drive to back up.
+func (s *mvScreen) pickSource(d mvDisk) {
+	h := &s.backup
+	if h.disk != d.Number {
+		h.name.SetValue(bkFileName(d, time.Now()))
+	}
+	h.disk, s.say = d.Number, ""
+}
+
 func (s *mvScreen) savePage() (page, foot []ui.Widget) {
 	h := &s.backup
 	page = []ui.Widget{mvText("Saves a whole drive in one file: Windows, programs, settings and files. You can restore all of it later, or open the file to get single files out. The drive is only read, and you can keep working.", 13, ui.WeightNormal, ui.ToneMuted)}
@@ -175,13 +184,8 @@ func (s *mvScreen) savePage() (page, foot []ui.Widget) {
 		if why == "" && d.Number == h.disk {
 			picked = &d
 		}
-		card := s.bkCard(d, why, d.Number == h.disk, func() {
-			if h.disk != d.Number {
-				h.name.SetValue(bkFileName(d, time.Now()))
-			}
-			h.disk, s.say = d.Number, ""
-			s.render()
-		})
+		card := s.bkCard(d, why, d.Number == h.disk, func() { s.pickSource(d); s.render() })
+		s.mark(d, card)
 		if why == "" {
 			card.Children = append(card.Children, mvText("About "+vmFormatBytes(bkHolds(d))+" to save.", 12.5, ui.WeightNormal, ui.ToneText))
 			card.Children = append(card.Children, hpNotice(d, true)...)
@@ -624,19 +628,24 @@ func (s *mvScreen) openImage() {
 				s.tell(err.Error(), ui.ToneBad)
 				s.render()
 			} else if p != "" {
-				s.withImage("Opening "+filepath.Base(p), func() (string, error) {
-					i, err := s.eng.ImageOpen(p, change)
-					if err != nil {
-						return "", err
-					}
-					if len(i.Letters) == 0 {
-						return filepath.Base(p) + " is open, but Windows gave it no drive letter. Partitions can give it one.", nil
-					}
-					return filepath.Base(p) + " is open " + imWhere(i) + ".", nil
-				})
+				s.openImageFile(p, change)
 			}
 		})
 	}()
+}
+
+func (s *mvScreen) openImageFile(p string, change bool) {
+	name := flBase(p)
+	s.withImage("Opening "+name, func() (string, error) {
+		i, err := s.eng.ImageOpen(p, change)
+		if err != nil {
+			return "", err
+		}
+		if len(i.Letters) == 0 {
+			return name + " is open, but Windows gave it no drive letter. Partitions can give it one.", nil
+		}
+		return name + " is open " + imWhere(i) + ".", nil
+	})
 }
 
 func (s *mvScreen) imagesPage() (page, foot []ui.Widget) {

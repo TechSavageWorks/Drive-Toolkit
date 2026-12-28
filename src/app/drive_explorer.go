@@ -2,12 +2,15 @@
 
 package main
 
-// Drive Toolkit in the right-click menu of Explorer (rule 1012). It is off
-// until the person turns it on in Settings, and turning it off removes every
-// entry again. An entry only opens a page of the window; it changes nothing.
+// Drive Toolkit in the right-click menu of Explorer (rules 1012 and 1022). It
+// is off until the person turns it on in Settings, and turning it off removes
+// every entry again. An entry only opens a page of the window about the thing
+// that was clicked; it changes nothing on a drive.
 
 import (
 	"encoding/json"
+	"fmt"
+	"hash/crc32"
 	"strings"
 	"time"
 
@@ -16,23 +19,131 @@ import (
 
 const (
 	exSpaceArg    = "--space"
+	exCleanArg    = "--clean"
 	exOrganizeArg = "--organize"
-	exKeyBegin    = "DriveToolkit."
-	exHandFresh   = 30 * time.Second
+	exSyncArg     = "--sync"
+	exMoveArg     = "--move-folder"
+	exRenameArg   = "--rename"
+	exTwinsArg    = "--duplicates"
+	exLinkArg     = "--link"
+	exHealthArg   = "--health"
+	exSpeedArg    = "--speed"
+	exPartsArg    = "--partitions"
+	exBackupArg   = "--backup"
+	exImageArg    = "--open-image"
+	exRestoreArg  = "--restore"
+
+	exKeyBegin  = "DriveToolkit."
+	exMenuKey   = exKeyBegin + "Menu"
+	exMadeValue = "Made" // which entries a version wrote
+	exHandFresh = 30 * time.Second
 )
 
-// exEntries are the entries, each with the kinds of things that show it.
-var exEntries = []struct {
-	Key, Name, Arg string
-	Of             []string
-}{
-	{exKeyBegin + "Unlock", "What uses this?", ulPathArg, []string{"*", "Directory"}},
-	{exKeyBegin + "Space", "Show what fills this folder", exSpaceArg, []string{"Directory", "Drive"}},
-	{exKeyBegin + "Organize", "Organize this folder", exOrganizeArg, []string{"Directory"}},
+type exPage struct {
+	Tab   int
+	Admin bool // Windows is asked for the rights before the window opens
+	Open  func(s *mvScreen, path string)
 }
 
-// exCommand is what Explorer runs. It puts the path in the place of %1.
-func exCommand(program, arg string) string { return `"` + program + `" ` + arg + ` "%1"` }
+// exPages are the pages an entry can open.
+var exPages map[string]exPage
+
+func init() { // these functions look at the list themselves
+	files := func(do int) func(*mvScreen, string) {
+		return func(s *mvScreen, path string) { s.askedFiles(do, path) }
+	}
+	exPages = map[string]exPage{
+		ulPathArg:     {mvTabUnlock, false, (*mvScreen).unlock},
+		exSpaceArg:    {mvTabSpace, false, (*mvScreen).askedSpace},
+		exCleanArg:    {mvTabSpace, true, (*mvScreen).askedClean},
+		exOrganizeArg: {mvTabFiles, false, func(s *mvScreen, path string) { s.askedFiles(s.files.do, path) }},
+		exSyncArg:     {mvTabFiles, false, files(flSyncTo)},
+		exMoveArg:     {mvTabFiles, false, files(flMove)},
+		exRenameArg:   {mvTabFiles, false, files(flRename)},
+		exTwinsArg:    {mvTabFiles, false, files(flTwins)},
+		exLinkArg:     {mvTabFiles, false, (*mvScreen).askedLink},
+		exHealthArg:   {mvTabHealth, true, (*mvScreen).askedDrive},
+		exSpeedArg:    {mvTabHealth, false, (*mvScreen).askedSpeed},
+		exPartsArg:    {mvTabParts, true, (*mvScreen).askedDrive},
+		exBackupArg:   {mvTabBackup, true, (*mvScreen).askedDrive},
+		exImageArg:    {mvTabBackup, true, (*mvScreen).askedImage},
+		exRestoreArg:  {mvTabBackup, true, (*mvScreen).askedRestore},
+	}
+}
+
+type exEntry struct {
+	Name, Arg string
+	Line      bool // a line above it
+}
+
+var (
+	exOfFile = []exEntry{{"What uses this?", ulPathArg, false}, {"Create a link to it…", exLinkArg, false}}
+	// Inside the open folder there is no single thing to move or to link.
+	exOfInside = []exEntry{{"Show what fills this folder", exSpaceArg, false}, {"Organize this folder", exOrganizeArg, false},
+		{"Copy or sync this folder…", exSyncArg, true}, {"Rename files in it…", exRenameArg, false}, {"Find duplicates in it", exTwinsArg, false}}
+	exOfFolder = append(exOfInside[:len(exOfInside):len(exOfInside)], exEntry{"Move it to another place…", exMoveArg, false},
+		exEntry{"What uses this?", ulPathArg, true}, exEntry{"Create a link to it…", exLinkArg, false})
+	exOfDrive = []exEntry{{"Show what fills this drive", exSpaceArg, false}, {"Clean up this drive…", exCleanArg, false},
+		{"Check its health", exHealthArg, true}, {"Test its speed…", exSpeedArg, false},
+		{"Back up this drive…", exBackupArg, true}, {"Change its partitions…", exPartsArg, false}}
+	exOfImage  = []exEntry{{"Open as a drive", exImageArg, false}, {"What uses this?", ulPathArg, true}, {"Create a link to it…", exLinkArg, false}}
+	exOfBackup = append([]exEntry{exOfImage[0], {"Restore or check this backup…", exRestoreArg, false}}, exOfImage[1:]...)
+)
+
+// exMenus are the kinds of things with a menu, and what stands in it. A kind
+// of file with a menu of its own shows that one instead of the one of "*".
+var exMenus = []struct {
+	Of      string // below Software\Classes
+	Path    string // what Explorer puts the path in the place of
+	Entries []exEntry
+}{
+	{"*", "%1", exOfFile},
+	{"Directory", "%1", exOfFolder},
+	{`Directory\Background`, "%V", exOfInside},
+	{"Drive", "%1", exOfDrive},
+	{`SystemFileAssociations\.iso`, "%1", exOfImage},
+	{`SystemFileAssociations\.vhd`, "%1", exOfImage},
+	{`SystemFileAssociations\.vhdx`, "%1", exOfBackup},
+}
+
+// exOld are the keys of versions up to 0.9.2, which had no menu of their own.
+var exOld = []string{`*\shell\DriveToolkit.Unlock`, `Directory\shell\DriveToolkit.Unlock`, `Directory\shell\DriveToolkit.Space`,
+	`Drive\shell\DriveToolkit.Space`, `Directory\shell\DriveToolkit.Organize`}
+
+// exCommand is what Explorer runs.
+func exCommand(program, arg, path string) string {
+	return `"` + program + `" ` + arg + ` "` + path + `"`
+}
+
+// exValue is a value in the registry: a text, or a number for the flags.
+type exValue struct {
+	Key, Name, Text string
+	Flags           uint32
+}
+
+// exValues is everything that is written, below Software\Classes. The text
+// says which entries these are, so that a later version can tell.
+func exValues(program string) (all []exValue, made string) {
+	icon := `"` + program + `",0`
+	for _, m := range exMenus {
+		top := m.Of + `\shell\` + exMenuKey
+		all = append(all, exValue{Key: top, Name: "MUIVerb", Text: mvAppName}, exValue{Key: top, Name: "Icon", Text: icon},
+			exValue{Key: top, Name: "MultiSelectModel", Text: "Single"},
+			exValue{Key: top, Name: "SubCommands"}) // empty: they stand below this key
+		for i, e := range m.Entries {
+			at := fmt.Sprintf(`%s\shell\%02d%s`, top, i+1, strings.TrimLeft(e.Arg, "-")) // Explorer sorts by it
+			all = append(all, exValue{Key: at, Name: "MUIVerb", Text: e.Name}, exValue{Key: at, Name: "MultiSelectModel", Text: "Single"})
+			if exPages[e.Arg].Admin {
+				all = append(all, exValue{Key: at, Name: "HasLUAShield"})
+			}
+			if e.Line {
+				all = append(all, exValue{Key: at, Name: "CommandFlags", Flags: 0x20})
+			}
+			all = append(all, exValue{Key: at + `\command`, Text: exCommand(program, e.Arg, m.Path)})
+		}
+	}
+	return all, fmt.Sprintf("%08x", crc32.ChecksumIEEE([]byte(fmt.Sprint(all))))
+}
 
 // exProgram is the program a command starts.
 func exProgram(command string) string {
@@ -64,16 +175,13 @@ func exFrom(args []string) exAsk {
 }
 
 func (a exAsk) tab() int {
-	switch a.Arg {
-	case ulPathArg:
-		return mvTabUnlock
-	case exSpaceArg:
-		return mvTabSpace
-	case exOrganizeArg:
-		return mvTabFiles
+	if p, ok := exPages[a.Arg]; ok {
+		return p.Tab
 	}
 	return -1
 }
+
+func (a exAsk) needsAdmin() bool { return exPages[a.Arg].Admin }
 
 // exHanded reads what another copy handed over. One that is not from just now
 // was left behind and opens nothing.
@@ -91,30 +199,179 @@ func (s *mvScreen) openAsked(a exAsk) {
 	if s.shell.asking != nil || s.settling || a.tab() < 0 {
 		return
 	}
-	switch a.Arg {
-	case ulPathArg:
-		s.unlock(a.Path)
-	case exOrganizeArg:
-		if s.files.st.changing() {
-			s.tabs.Pick(mvTabFiles)
-			s.shell.toast.Notice("Wait until the work on "+s.files.root+" is finished.", true)
-			return
+	s.shell.waits = exAsk{}
+	if s.tab != a.tab() {
+		s.tabs.Pick(a.tab())
+	}
+	if a.needsAdmin() && s.shell.Limited {
+		s.shell.waits = a // the copy with the rights goes on with it
+		switch a.Arg {
+		case exCleanArg:
+			s.space.view = spViewClean
+		case exHealthArg:
+			s.speed.view = sdViewHealth
 		}
-		s.organize(s.files.do, a.Path)
-	case exSpaceArg:
-		h := &s.space
-		if s.tab != mvTabSpace {
-			s.tabs.Pick(mvTabSpace)
-		}
-		if h.clean.Cleaning {
-			s.shell.toast.Notice("Wait until the clean-up is finished.", true)
-		} else if h.loading {
-			h.want = a.Path // once the drives are listed
-		} else {
-			s.showFolder(a.Path)
-		}
+	} else {
+		exPages[a.Arg].Open(s, a.Path)
 	}
 	s.render()
+	s.toAim()
+}
+
+// mark notes the card of the drive that was asked for.
+func (s *mvScreen) mark(d mvDisk, card *ui.Box) {
+	if s.aimed == d.Number+1 {
+		s.aimCard = card
+	}
+}
+
+// toAim scrolls once to the drive that was asked for.
+func (s *mvScreen) toAim() {
+	if c := s.aimCard; s.aimNew && c != nil {
+		s.aimNew = false
+		top := c.Bounds.Y - s.content.Bounds.Y
+		s.scroll.ScrollTo(s.Ctx(), top-14, top+c.Bounds.H+14)
+		s.Relay()
+	}
+}
+
+// letBusy says that something has to end first.
+func (s *mvScreen) letBusy(busy bool, what string) bool {
+	if busy {
+		s.shell.toast.Notice("Wait until "+what+" is finished.", true)
+	}
+	return busy
+}
+
+func exLetter(path string) string {
+	if len(path) >= 2 && path[1] == ':' {
+		return strings.ToUpper(path[:1])
+	}
+	return ""
+}
+
+func (s *mvScreen) askedSpace(path string) {
+	h := &s.space
+	if s.letBusy(h.clean.Cleaning, "the clean-up") {
+		return
+	}
+	if h.wantClean = false; h.loading {
+		h.want = path // once the drives are listed
+	} else {
+		s.showFolder(path)
+	}
+}
+
+func (s *mvScreen) askedClean(path string) {
+	h := &s.space
+	if s.letBusy(s.busy(), "the work that is running") {
+		return
+	}
+	if h.loading {
+		h.want, h.wantClean = path, true
+		return
+	}
+	h.view = spViewClean
+	if letter := exLetter(path); letter != "" {
+		s.pickVolume(letter)
+		s.measure()
+	}
+}
+
+func (s *mvScreen) askedFiles(do int, path string) {
+	h := &s.files
+	if s.letBusy(h.st.changing(), "the work on "+h.root) {
+		return
+	}
+	if !strings.EqualFold(h.root, path) {
+		h.dest, h.sync.to = "", "" // they were about another folder
+	}
+	s.organize(do, path)
+}
+
+func (s *mvScreen) askedLink(path string) {
+	if !s.letBusy(s.files.st.changing(), "the work on "+s.files.root) {
+		s.linkTo(path)
+	}
+}
+
+func (s *mvScreen) askedSpeed(path string) {
+	h := &s.speed
+	if s.letBusy(h.st.Running, "the test") {
+		return
+	}
+	if letter := exLetter(path); letter != "" {
+		h.letter = letter
+	}
+	s.pickView(sdViewSpeed)
+}
+
+// askedDrive shows a drive on a page that needs the list of all drives. The
+// press on the entry is the press that rule 461 asks for.
+func (s *mvScreen) askedDrive(path string) {
+	if s.letBusy(s.busy(), "the work that is running") {
+		return
+	}
+	switch s.tab {
+	case mvTabBackup:
+		s.backup.view, s.backup.ended = bkViewSave, false
+	case mvTabHealth:
+		s.speed.view = sdViewHealth
+	case mvTabParts:
+		s.lost.on, s.shift.guid, s.part.do = false, "", ptPick
+	}
+	s.aim = exLetter(path)
+	if s.reading {
+		return // it is taken up when the drives are read
+	}
+	if s.facts == nil || !s.takeAim() {
+		s.aim = exLetter(path)
+		s.read()
+	}
+}
+
+// takeAim picks the drive that was asked for, once the drives are known.
+func (s *mvScreen) takeAim() bool {
+	letter := s.aim
+	if s.aim = ""; letter == "" || s.facts == nil {
+		return false
+	}
+	for _, d := range s.facts.Disks {
+		for _, p := range d.Parts {
+			if p.Letter != letter {
+				continue
+			}
+			s.aimed, s.aimCard, s.aimNew = d.Number+1, nil, true
+			switch s.tab {
+			case mvTabBackup:
+				s.backup.disk = -1
+				if bkSourceBlock(*s.facts, d) == "" {
+					s.pickSource(d)
+				}
+			case mvTabParts:
+				s.part.disk, s.part.at, s.part.st = d.Number, p.Offset, ptStatus{}
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func (s *mvScreen) askedImage(path string) {
+	if s.letBusy(s.busy(), "the work that is running") {
+		return
+	}
+	h := &s.backup
+	h.view, h.making = bkViewImages, false
+	s.openImageFile(path, false)
+}
+
+func (s *mvScreen) askedRestore(path string) {
+	if s.letBusy(s.busy(), "the work that is running") {
+		return
+	}
+	s.backup.view, s.backup.ended = bkViewRestore, false
+	s.loadBackup(path)
 }
 
 // explorerSettings is the part of Settings about the menu.
@@ -133,7 +390,7 @@ func (s *mvScreen) explorerSettings() []ui.Widget {
 			s.Relay()
 		}
 	})
-	about := `Adds "What uses this?", "Show what fills this folder" and "Organize this folder". On Windows 11 they are under Show more options. Turn this off before you delete the program.`
+	about := `Adds a menu "Drive Toolkit" with the tools that fit: for files, folders, drives, and disk images such as ISO and VHDX. On Windows 11 it is under Show more options. Turn this off before you delete the program.`
 	if program != "" {
 		about += " The entries now open " + program + "."
 	}

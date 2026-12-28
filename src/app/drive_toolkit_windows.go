@@ -65,7 +65,7 @@ func main() {
 	if mvAlreadyOpen() {
 		return
 	}
-	if !isAdministrator() && mvAlwaysAdmin() && mvElevate(os.Args[1:]...) == nil {
+	if !isAdministrator() && (mvAlwaysAdmin() || exFrom(os.Args[1:]).needsAdmin()) && mvElevate(os.Args[1:]...) == nil {
 		return
 	}
 	if err := runDriveToolkit(); err != nil {
@@ -356,6 +356,9 @@ func mvAlwaysAdmin() bool {
 // mvElevate starts another copy through Windows' question for permission. It
 // waits for this one to end.
 func mvElevate(args ...string) error {
+	if a := exFrom(args); a.needsAdmin() {
+		args = append([]string{a.Arg, exOnServer(a.Path)}, args...) // the first one counts
+	}
 	args = append([]string{elevateWaitArg, strconv.Itoa(os.Getpid())}, args...)
 	code, err := relaunchElevatedWith(windows.ComposeCommandLine(args))
 	if err != nil {

@@ -1,0 +1,53 @@
+name: Try the menu
+on:
+  push:
+    branches: ['claude/project-thread-cj2md8']
+permissions:
+  contents: read
+concurrency:
+  group: try-menu
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {submodules: true}
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.20.14', cache-dependency-path: shared/go.sum}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
+          python .\scripts\build_drive_toolkit.py --tests
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - shell: powershell
+        run: |
+          $env:DRIVE_TOOLKIT_SPACE='1'
+          & .\build\drive-toolkit.test.exe '-test.run=TestMoveExplorer' '-test.v' '-test.timeout=8m'
+          exit $LASTEXITCODE
+      - name: Picture
+        if: always()
+        shell: powershell
+        run: |
+          $env:DRIVE_TOOLKIT_SPACE='1'; $env:DRIVE_TOOLKIT_MENU_KEEP='1'
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $exe=(Resolve-Path .\build\Drive-Toolkit.exe).Path
+          # The same entries, for the real program
+          & .\build\drive-toolkit.test.exe '-test.run=TestMoveMenuKeepForPicture' '-test.v'
+          $null=mkdir C:\Example\Photos -Force; Set-Content C:\Example\Setup.iso x; Set-Content C:\Example\Letter.txt x
+          $null=mkdir shots -Force
+          function Shot($n){$b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\shots\$n.png")}
+          foreach($p in 'C:\Example\Photos','C:\Example\Setup.iso','C:\'){
+            $n=($p -replace '\W','_')
+            if($p -eq 'C:\'){Start-Process explorer.exe 'shell:MyComputerFolder'}else{Start-Process explorer.exe "/select,`"$p`""}
+            Start-Sleep 6
+            if($p -eq 'C:\'){[Windows.Forms.SendKeys]::SendWait('{HOME}');[Windows.Forms.SendKeys]::SendWait(' ')}
+            [Windows.Forms.SendKeys]::SendWait('+{F10}'); Start-Sleep 2; Shot "$n-1"
+            [Windows.Forms.SendKeys]::SendWait('d'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Start-Sleep 2; Shot "$n-2"
+            [Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}{ESC}'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('%{F4}'); Start-Sleep 1
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: menu-shots, path: shots}

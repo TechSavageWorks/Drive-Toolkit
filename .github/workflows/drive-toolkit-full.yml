@@ -60,7 +60,7 @@ jobs:
         shell: powershell
         run: |
           $env:DRIVE_TOOLKIT_SPACE='1'
-          & .\build\drive-toolkit.test.exe '-test.run=TestMoveSpace.*ForReal|TestMoveActivityForReal|TestMoveSpeedForReal|TestMoveUnlockForReal' '-test.v' '-test.timeout=25m'
+          & .\build\drive-toolkit.test.exe '-test.run=TestMoveSpace.*ForReal|TestMoveActivityForReal|TestMoveSpeedForReal|TestMoveUnlockForReal|TestMoveExplorerForReal' '-test.v' '-test.timeout=25m'
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
       - name: Restart Explorer, with a desktop that has fewer rights
         if: ${{ !cancelled() }}
