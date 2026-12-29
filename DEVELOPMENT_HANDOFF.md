@@ -10,7 +10,11 @@ Everything needed to continue Drive Toolkit from this repository alone. `AGENTS.
 
 ## Latest release
 
-**0.9.3** makes ISO files (rule 1021) and has one menu with every fitting tool in Explorer (rule 1022), pull requests 16 and 17. Its program passed the window tests, the checks on virtual disks, every button, and in a VM a whole Windows backed up and restored and a start from a rescue drive (runs 52388000858, 52388000928 and 52388001018, commit 7cb7116). Not tested: a real disc drive, and Windows' permission question from an entry of the menu.
+**0.9.3**, 2026-12-28, tag `v0.9.3` on commit `ada9a8d`: ISO files (rule 1021) and one menu with every fitting tool in Explorer (rule 1022), pull requests 16 and 17. SHA-256 of `Drive-Toolkit.exe`: `6d13bc537d66442abf8d4843d9b55d0bc7ded72f4bc9ef663adaf1f1c618d08c`.
+
+- Passed before it was published, on commit 7cb7116: the window tests, the checks on virtual disks, every button, and in a VM a whole Windows backed up and restored and a start from a rescue drive (runs 52388000858, 52388000928 and 52388001018). Then signing and the update between two signed versions (run 52397414399).
+- Passed afterwards, in the same run 52397414399: the update of an older copy from the published release, and the full test of the published version, with a whole Windows moved, one backed up and restored, and the rescue drive.
+- Not tested: a real CD, DVD or Blu-ray drive, and Windows' permission question from an entry of the menu.
 
 **0.9.2** is 0.9.1 with example names in the comments of the shared code; nothing works differently. The record below is of 0.9.1.
 
