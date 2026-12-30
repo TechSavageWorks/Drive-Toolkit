@@ -58,3 +58,4 @@ In rules 440 to 499 "the app" is Server Inventory and Migration Manager, and `re
 | [1020](rules/1011-1020.md#rule-1020) | The rescue USB drive: made from this computer's Windows Recovery, restores without PowerShell |
 | [1021](rules/1021-1030.md#rule-1021) | ISO files from a folder or a disc: made with Windows' own writer, compared, nothing worked around |
 | [1022](rules/1021-1030.md#rule-1022) | Every tool about one file, folder, drive or disk image is in Explorer's menu, and only opens its page |
+| [1023](rules/1021-1030.md#rule-1023) | A file that is already signed and has not changed is never signed again |

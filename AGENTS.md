@@ -20,7 +20,7 @@ The full rules are in [`docs/agents/`](docs/agents/README.md). They came from th
 - The old drive is only read during a move. The drive to erase is named, checked again and ticked. Every byte written is read back (rule 440).
 - Drives are read only after a button is pressed (rule 461), except by the background check a person turned on (rule 1008). Files are changed only after a list was shown, with an undo (rule 450).
 - Never download, install or restart automatically. Keep the program's name, its `%LOCALAPPDATA%\Drive Toolkit` folder, `applicationID` and the `SICM_BINARY_ID|Drive-Toolkit|` mark: installed copies check them.
-- Everything shipped is signed ([code signing](docs/CODE_SIGNING.md)). No secrets, no customer data, and only example data in tests and screenshots.
+- Everything shipped is signed ([code signing](docs/CODE_SIGNING.md)), and what is already signed is never signed again (rule 1023). No secrets, no customer data, and only example data in tests and screenshots.
 - One look for every window, light and dark; plain words; every page has a way back (rules 472, 473).
 - Built-in Windows mechanisms only, no third-party tools.
 
@@ -39,12 +39,12 @@ After a change to a source file run `python scripts/assemble.py` (the build does
 ## Release
 
 1. Write `docs/releases/<version>.md`, one to eight plain bullets without Markdown, and change `release/VERSION`.
-2. Merge the pull request into `main` on green checks. `drive-toolkit.yml` signs, tests an update between two signed versions, publishes `v<version>` once as the latest release, and updates an older signed copy from it.
+2. Merge the pull request into `main` on green checks. `drive-toolkit.yml` signs (or takes the program the branch already signed, rule 1023), tests an update from the published version, publishes `v<version>` once as the latest release, and updates an older signed copy from it.
 3. Afterwards `drive-toolkit-full.yml` tests every button and feature of what was published (rule 469).
 
 When the owner wants a release before its long checks, put `[test after release]` in the message of the commit on `main`: signing and the update test still come first, and the full test then runs on what was published.
 
-A signed build that is not published: change `release/VERSION` on a `claude/…` branch and push. With `[signed tests]` in the commit message the test program is signed too, for lab machines that run only signed programs.
+A signed build that is not published: change `release/VERSION` on a `claude/…` branch and push. Do it once, with the final files. With `[signed tests]` in the commit message the test program is signed too, for lab machines that run only signed programs.
 
 A published release, tag or file is never replaced. Only what changed is tested before a release (rule 463). Update README and screenshots when what they show changes.
 

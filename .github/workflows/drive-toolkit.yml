@@ -6,7 +6,7 @@ on:
     paths: [release/VERSION, 'src/**', shared, 'scripts/**', '.github/workflows/drive-toolkit.yml']
   push:
     branches: [main, 'claude/**']
-    paths: [release/VERSION, scripts/Test-DriveToolkitUpdate.ps1]
+    paths: [release/VERSION]
 permissions:
   contents: read
 concurrency:
@@ -31,6 +31,7 @@ jobs:
     outputs:
       tested: ${{ steps.look.outputs.tested }}
       disks: ${{ steps.look.outputs.disks }}
+      update: ${{ steps.look.outputs.update }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -38,7 +39,7 @@ jobs:
       - id: look
         run: |
           set -euo pipefail
-          tested=false disks=true
+          tested=false disks=true update=true
           # James wants a release before its long checks: [test after release] in the
           # message of the commit on main. The job full then tests what was published.
           if [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ] && git log -1 --format=%B | grep -qF '[test after release]'; then
@@ -50,6 +51,7 @@ jobs:
             git fetch -q --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
             changed=$(git diff --name-only "$tag" HEAD)
             if ! grep -E '^(src/app/(drive_(shift|expand|part|files|links|sync|look|health|clean|catchup|backup|images|iso|full|fat32|wipe|lost)[a-z_0-9]*|drive_move|drive_move_windows)\.go|src/app/(Move|Expand)-WindowsDrive\.ps1|scripts/Test-DriveToolkit(Tools)?\.ps1|shared)$' <<<"$changed"; then disks=false; fi
+            if ! grep -E '^(scripts/(Test-DriveToolkitUpdate|Get-PublishedVersion)\.ps1|\.github/workflows/drive-toolkit\.yml)$' <<<"$changed"; then update=false; fi
           fi
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
             # Records of releases are no part of it.
@@ -62,7 +64,7 @@ jobs:
             done
           fi
           echo "Since $tag: checks on virtual disks $disks. Passed on the same files: $tested."
-          echo "tested=$tested" >>"$GITHUB_OUTPUT"; echo "disks=$disks" >>"$GITHUB_OUTPUT"
+          echo "tested=$tested" >>"$GITHUB_OUTPUT"; echo "disks=$disks" >>"$GITHUB_OUTPUT"; echo "update=$update" >>"$GITHUB_OUTPUT"
   test:
     needs: needed
     if: needs.needed.outputs.tested != 'true'
@@ -82,6 +84,11 @@ jobs:
           node-version: '22'
       - name: Check the layout
         run: python .\scripts\check_layout.py
+      - name: Signed scripts are reused from the published release (signs nothing)
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .\scripts\Test-SignedScriptReuse.ps1 -Files .\src\app\Move-WindowsDrive.ps1,.\src\app\New-RescueDrive.ps1,.\shared\src\app\Expand-WindowsDrive.ps1 -Repository $env:GITHUB_REPOSITORY -Asset Drive-Toolkit.exe
       - name: Build
         run: |
           npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
@@ -129,6 +136,16 @@ jobs:
         if: needs.needed.outputs.disks != 'false'
         shell: powershell
         run: .\scripts\Test-DriveToolkitTools.ps1
+      - name: Update between the two latest published versions (signs nothing)
+        if: needs.needed.outputs.update != 'false'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $new=.\scripts\Get-PublishedVersion.ps1 -Output .\build\published-new.exe
+          $old=.\scripts\Get-PublishedVersion.ps1 -Before $new -Output .\build\published-old.exe
+          .\scripts\Test-DriveToolkitUpdate.ps1 -Old .\build\published-old.exe -OldVersion $old -New .\build\published-new.exe -NewVersion $new
+          .\scripts\Test-DriveToolkitUpdate.ps1 -Old .\build\published-old.exe -OldVersion $old -NewVersion $new
       - uses: actions/upload-artifact@v4
         with:
           name: drive-toolkit-unsigned
@@ -143,32 +160,77 @@ jobs:
     timeout-minutes: 20
     environment: release # the name the signing account's trust is tied to
     env:
+      GH_TOKEN: ${{ github.token }}
+      SIGN_ALL: ${{ contains(github.event.head_commit.message, '[sign all again]') }}
       SIGNED_TESTS: ${{ github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[signed tests]') }}
     permissions:
       contents: read
       id-token: write
+      actions: read
+      checks: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      # What was signed on the branch is published as it is, and never signed again (rule 1023).
+      - name: Look for a run that already signed these files
+        id: earlier
+        if: env.SIGN_ALL != 'true'
+        shell: bash
+        run: |
+          found=$(bash scripts/find_signed_build.sh)
+          read -r run tested <<<"$found" || true
+          echo "Signed already in run: ${run:-none}. Update tested there: ${tested:-false}."
+          echo "run=$run" >>"$GITHUB_OUTPUT"; echo "tested=${tested:-false}" >>"$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.earlier.outputs.run != ''
+        with:
+          name: drive-toolkit-signed
+          path: dist/drive-toolkit
+          run-id: ${{ steps.earlier.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Check the program that is already signed
+        if: steps.earlier.outputs.run != ''
+        shell: powershell
+        run: |
+          $program='.\dist\drive-toolkit\Drive-Toolkit.exe'
+          $signature=Get-AuthenticodeSignature $program
+          if($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate){throw "The program is not validly signed: $($signature.StatusMessage)"}
+          $version=(Get-Content .\release\VERSION).Trim()
+          if((Get-Item $program).VersionInfo.FileVersion -ne $version){throw "The program is not version $version"}
+          if((Get-Content "$program.sha256.txt") -ne "$((Get-FileHash $program).Hash.ToLowerInvariant())  Drive-Toolkit.exe"){throw 'The SHA-256 does not fit the program'}
+          $null=New-Item -ItemType Directory .\build -Force
+          Copy-Item $program .\build\Drive-Toolkit.exe
+      - name: Get the published version before this one, to update from
+        id: old
+        shell: powershell
+        run: |
+          $old=.\scripts\Get-PublishedVersion.ps1 -Before (Get-Content .\release\VERSION).Trim() -Output .\build\Old-Drive-Toolkit.exe
+          "version=$old" | Out-File $env:GITHUB_OUTPUT -Append -Encoding ascii
       - uses: actions/setup-go@v5
+        if: steps.earlier.outputs.run == ''
         with:
           go-version: '1.20.14'
           cache-dependency-path: shared/go.sum
       - uses: actions/setup-node@v4
+        if: steps.earlier.outputs.run == ''
         with:
           node-version: '22'
       - name: Install the signing client
+        if: steps.earlier.outputs.run == ''
         run: |
           npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
           dotnet tool install --global sign --version $env:SIGN_TOOL_VERSION
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
       - uses: azure/login@v2
+        if: steps.earlier.outputs.run == ''
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Sign the scripts, build, and sign the program
+        if: steps.earlier.outputs.run == ''
         shell: powershell
         run: |
           function Add-Signature([string[]]$Files){
@@ -179,20 +241,21 @@ jobs:
               if($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate){throw "$file is not validly signed: $($signature.StatusMessage)"}
             }
           }
-          Add-Signature @((Resolve-Path .\src\app\Move-WindowsDrive.ps1).Path,(Resolve-Path .\src\app\New-RescueDrive.ps1).Path,(Resolve-Path .\shared\src\app\Expand-WindowsDrive.ps1).Path)
+          # Never sign again what is already signed: unchanged scripts come out of the
+          # latest release, and the build stops here when that fails (rule 1023).
+          $scripts='.\src\app\Move-WindowsDrive.ps1','.\src\app\New-RescueDrive.ps1','.\shared\src\app\Expand-WindowsDrive.ps1'
+          $toSign=@(.\scripts\Restore-SignedScripts.ps1 -Files $scripts -Repository $env:GITHUB_REPOSITORY -Asset Drive-Toolkit.exe -SignAll:($env:SIGN_ALL -eq 'true'))
+          if($toSign.Count){Add-Signature $toSign}
           python .\scripts\build_drive_toolkit.py --tests
           if($LASTEXITCODE -ne 0){throw 'The build failed'}
-          # An older version of the same program, to test the update from it.
-          python .\scripts\build_drive_toolkit.py --version 0.0.1 --output .\build\Old-Drive-Toolkit.exe
-          if($LASTEXITCODE -ne 0){throw 'The older build failed'}
-          Add-Signature @((Resolve-Path .\build\Drive-Toolkit.exe).Path,(Resolve-Path .\build\Old-Drive-Toolkit.exe).Path)
+          Add-Signature @((Resolve-Path .\build\Drive-Toolkit.exe).Path)
           python .\scripts\build_drive_toolkit.py --release .\build\Drive-Toolkit.exe
           if($LASTEXITCODE -ne 0){throw 'The release files failed'}
           # For lab machines that run only signed programs: a branch asks for it with
           # [signed tests] in the message of its last commit. Never published.
           if($env:SIGNED_TESTS -eq 'true'){Add-Signature @((Resolve-Path .\build\drive-toolkit.test.exe).Path)}
       - uses: actions/upload-artifact@v4
-        if: env.SIGNED_TESTS == 'true'
+        if: env.SIGNED_TESTS == 'true' && steps.earlier.outputs.run == ''
         with:
           name: drive-toolkit-signed-tests
           path: build/drive-toolkit.test.exe
@@ -201,20 +264,25 @@ jobs:
         with:
           name: drive-toolkit-signed
           path: dist/drive-toolkit
+          overwrite: true
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: drive-toolkit-update-test
           path: build/Old-Drive-Toolkit.exe
+          overwrite: true
           retention-days: 30
-      - name: Update from one signed version to the other
+      - name: Update from the published version to the new one
+        if: steps.earlier.outputs.tested != 'true'
         shell: powershell
-        run: .\scripts\Test-DriveToolkitUpdate.ps1 -Old .\build\Old-Drive-Toolkit.exe -OldVersion 0.0.1 -New .\build\Drive-Toolkit.exe -NewVersion (Get-Content .\release\VERSION).Trim()
+        run: .\scripts\Test-DriveToolkitUpdate.ps1 -Old .\build\Old-Drive-Toolkit.exe -OldVersion '${{ steps.old.outputs.version }}' -New .\build\Drive-Toolkit.exe -NewVersion (Get-Content .\release\VERSION).Trim()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: drive-toolkit-update-shots
           path: build/update-shots
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 7
   publish:
     if: ${{ !cancelled() && needs.signed.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -265,7 +333,7 @@ jobs:
           name: drive-toolkit-update-test
           path: build
       - shell: powershell
-        run: .\scripts\Test-DriveToolkitUpdate.ps1 -Old .\build\Old-Drive-Toolkit.exe -OldVersion 0.0.1 -NewVersion (Get-Content .\release\VERSION).Trim()
+        run: .\scripts\Test-DriveToolkitUpdate.ps1 -Old .\build\Old-Drive-Toolkit.exe -OldVersion (Get-Item .\build\Old-Drive-Toolkit.exe).VersionInfo.FileVersion -NewVersion (Get-Content .\release\VERSION).Trim()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
