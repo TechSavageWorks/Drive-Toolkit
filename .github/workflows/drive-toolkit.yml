@@ -82,6 +82,11 @@ jobs:
           node-version: '22'
       - name: Check the layout
         run: python .\scripts\check_layout.py
+      - name: Signed scripts are reused from the published release (signs nothing)
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .\scripts\Test-SignedScriptReuse.ps1 -Files .\src\app\Move-WindowsDrive.ps1,.\src\app\New-RescueDrive.ps1,.\shared\src\app\Expand-WindowsDrive.ps1 -Repository $env:GITHUB_REPOSITORY -Asset Drive-Toolkit.exe
       - name: Build
         run: |
           npm ci --prefix .\shared\scripts\icon-tools --no-audit --no-fund
@@ -143,6 +148,8 @@ jobs:
     timeout-minutes: 20
     environment: release # the name the signing account's trust is tied to
     env:
+      GH_TOKEN: ${{ github.token }}
+      SIGN_ALL: ${{ contains(github.event.head_commit.message, '[sign all again]') }}
       SIGNED_TESTS: ${{ github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[signed tests]') }}
     permissions:
       contents: read
@@ -179,7 +186,11 @@ jobs:
               if($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate){throw "$file is not validly signed: $($signature.StatusMessage)"}
             }
           }
-          Add-Signature @((Resolve-Path .\src\app\Move-WindowsDrive.ps1).Path,(Resolve-Path .\src\app\New-RescueDrive.ps1).Path,(Resolve-Path .\shared\src\app\Expand-WindowsDrive.ps1).Path)
+          # Never sign again what is already signed: unchanged scripts come out of the
+          # latest release, and the build stops here when that fails (rule 1023).
+          $scripts='.\src\app\Move-WindowsDrive.ps1','.\src\app\New-RescueDrive.ps1','.\shared\src\app\Expand-WindowsDrive.ps1'
+          $toSign=@(.\scripts\Restore-SignedScripts.ps1 -Files $scripts -Repository $env:GITHUB_REPOSITORY -Asset Drive-Toolkit.exe -SignAll:($env:SIGN_ALL -eq 'true'))
+          if($toSign.Count){Add-Signature $toSign}
           python .\scripts\build_drive_toolkit.py --tests
           if($LASTEXITCODE -ne 0){throw 'The build failed'}
           # An older version of the same program, to test the update from it.
