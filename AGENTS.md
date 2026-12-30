@@ -39,12 +39,12 @@ After a change to a source file run `python scripts/assemble.py` (the build does
 ## Release
 
 1. Write `docs/releases/<version>.md`, one to eight plain bullets without Markdown, and change `release/VERSION`.
-2. Merge the pull request into `main` on green checks. `drive-toolkit.yml` signs, tests an update between two signed versions, publishes `v<version>` once as the latest release, and updates an older signed copy from it.
+2. Merge the pull request into `main` on green checks. `drive-toolkit.yml` signs (or takes the program the branch already signed, rule 1023), tests an update from the published version, publishes `v<version>` once as the latest release, and updates an older signed copy from it.
 3. Afterwards `drive-toolkit-full.yml` tests every button and feature of what was published (rule 469).
 
 When the owner wants a release before its long checks, put `[test after release]` in the message of the commit on `main`: signing and the update test still come first, and the full test then runs on what was published.
 
-A signed build that is not published: change `release/VERSION` on a `claude/…` branch and push. With `[signed tests]` in the commit message the test program is signed too, for lab machines that run only signed programs.
+A signed build that is not published: change `release/VERSION` on a `claude/…` branch and push. Do it once, with the final files. With `[signed tests]` in the commit message the test program is signed too, for lab machines that run only signed programs.
 
 A published release, tag or file is never replaced. Only what changed is tested before a release (rule 463). Update README and screenshots when what they show changes.
 

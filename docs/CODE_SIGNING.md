@@ -19,4 +19,6 @@ The owner's rule (2026-12-30): a file that is already signed and has not changed
 
 When a script has **not** changed since the release but no signed copy can be used, the build stops before it signs anything. Find out why (line endings, the program's name, the signer); don't work around it. To sign all of them again on purpose, put `[sign all again]` in the message of the commit that is pushed.
 
+The program that was signed on the branch is published from `main` as it is, and the update test uses the published version before it (rule 1023).
+
 CI runs `scripts/Test-SignedScriptReuse.ps1` against the published release. It uses no signature.
